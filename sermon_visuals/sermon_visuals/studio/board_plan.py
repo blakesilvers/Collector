@@ -427,9 +427,12 @@ Work in order for each board:
      drawing, shown again wherever they repeat (on purpose: the same scroll every time); when several of the same
      thing stand side by side and should look different (three scrolls in a row), give them variant 1, 2, 3.
    - label: only his exact words (1 to 6 consecutive words of that sentence), or the words of scripture he reads
-     when used outside the reading itself; never a heading, title or summary of yours. No label during a reading:
-     the scripture band already shows those words. A label may name the picture it sits under. At most one
-     label per board has emphasis.
+     when used outside the reading itself; never a heading, title or summary of yours. Prefer 1 to 3 words: the
+     fewest of his words that carry the point (a name, a number, a key word, "eyewitnesses", "120", "in order"),
+     so the board reads as drawing more than text; take a longer phrase only when no shorter run of his words
+     says it. No label during a reading: the scripture band already shows those words. A label that says what a
+     picture shows names that picture (names = its id) and sits under it; a label standing alone, with no picture,
+     should be rare. At most one label per board has emphasis.
    - arrow / line: joins two elements already drawn (or the picture being drawn on that word) and shows one of
      your relations, from the element showing its source to the element showing its target.
    - bracket / brace / timeline: gathers elements (a timeline 2 to 7) and shows a claim or relation about all of
