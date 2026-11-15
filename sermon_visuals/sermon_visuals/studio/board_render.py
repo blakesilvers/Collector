@@ -9,7 +9,11 @@ Inputs are the resolved plan (`board_plan`), one layout per board (`board_layout
    before its word. At most two things draw on at once (a label and the picture it names count as one). A picture
    that a label, arrow or counter points at starts drawing no later than that element finishes. Between boards the
    old board fades to blank paper over 0.4 s, ending exactly when the next board's first element starts drawing,
-   and starting at least 0.5 s after the old board's last element finished. Conflicts are resolved in the order of
+   and starting at least 0.5 s after the old board's last element finished; but a reading that begins in a board's
+   last seconds after everything on it has landed belongs to what follows (`band_windows`), and the board has
+   cleared before that reading starts (the last board too). Nothing is ever under the scripture band: what is on
+   screen while a band is up was laid out above it, and an element laid out in the band's room starts drawing only
+   once the band has gone (`band_conflicts` checks the finished schedule). Conflicts are resolved in the order of
    design section 7: shorten draw lengths, latest first; shorten the hold to 0.2 s; drop a connector or free label
    that ends the old board; drop the lower-priority element of the pair. A drop is returned as a
    `board_plan.ChangeRequest` (the plan owner applies it with its dependency closure), never made here, unless the
@@ -33,7 +37,7 @@ import subprocess
 import zlib
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any, Callable, Iterable, Mapping, Sequence
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -98,6 +102,7 @@ class Slot:
     priority: float = 0.0
     connector: bool = False     # arrow or line
     free_label: bool = False
+    not_before: float = -1e9    # it may not start before this (laid out in the band's area: after the band)
 
     @property
     def error(self) -> float:
@@ -108,8 +113,9 @@ class Slot:
 class Clear:
     board: str                  # the board that fades out
     start: float
-    end: float                  # the next board's first element starts drawing here
-    next_board: str
+    end: float                  # the next board's first element starts drawing here, or a reading handed to
+                                # the next board starts
+    next_board: str             # "" after the last board
     hold: float
 
 
@@ -188,6 +194,66 @@ def _boards(plan: Any) -> list[Any]:
     return list(_g(plan, "boards", plan))
 
 
+# ---------------------------------------------------------------- which band each board shows under
+
+HANDOVER = 4.0          # a reading that begins in a board's last this-many seconds (or after its last sentence)...
+HANDOVER_GAP = 1.0      # ...and at least this long after the board's last element's word belongs to the next board:
+                        # the board clears before it, so a reading at its very end does not cost it the band's room
+LEAD_MAX = PICTURE_LEN[1]   # the earliest any element starts drawing before its word (a long picture)
+AFTER_BAND = 0.05       # an element laid out in the band's area starts drawing this long after the band has gone
+
+
+@dataclass
+class BoardBands:
+    """The scripture bands one board is seen under. `windows`: the (start, end) band windows that can be up while
+    something of the board is on screen; everything on screen during one of them stays above the band zone.
+    `clear_by`: when the board must have cleared, because the next reading belongs to the next board (None: it
+    clears just in time for the next board, or stays to the end of the clip)."""
+    windows: list[tuple[float, float]]
+    clear_by: float | None = None
+
+    @property
+    def last_end(self) -> float | None:
+        return max((z for _, z in self.windows), default=None)
+
+
+def _earliest_draw(board: Any, words: Sequence[Any] | None) -> float:
+    """The earliest moment anything of the board can start drawing: a picture up to LEAD_MAX before its word, a
+    label LABEL_LEAD before its first word."""
+    t = math.inf
+    for e in _g(board, "elements", []):
+        a = float(e.anchor_time)
+        t = min(t, a - LEAD_MAX)
+        first = _g(e, "word_first", None)
+        if e.kind == "label" and words is not None and first is not None and 0 <= first < len(words):
+            t = min(t, float(words[first].s) - LABEL_LEAD)
+    return t
+
+
+def band_windows(boards: Sequence[Any], windows: Sequence[tuple[float, float]], words: Sequence[Any] | None = None,
+                 duration: float | None = None) -> dict[str, BoardBands]:
+    """Which band windows each board is seen under, from the plan alone (anchors and readings), so layout and the
+    timeline agree. A board is on screen from its first element's drawing to the next board's first element (just
+    in time clearing), or to the end of the clip. A reading that begins after the board's last element has landed
+    (HANDOVER_GAP) and in its last HANDOVER seconds, or after its last sentence, is handed to the next board: the
+    board clears before that reading starts, and does not keep its bottom strip clear for it. Boards with nothing
+    on them are left out."""
+    live = [b for b in boards if _g(b, "elements", [])]
+    ws = sorted((float(a), float(z)) for a, z in windows)
+    out: dict[str, BoardBands] = {}
+    for k, b in enumerate(live):
+        nxt = live[k + 1] if k + 1 < len(live) else None
+        end = (min(float(e.anchor_time) for e in nxt.elements) if nxt is not None
+               else (float(duration) if duration is not None else math.inf))
+        last = max(float(e.anchor_time) for e in b.elements)
+        clear_by = next((a for a, _ in ws if last + HANDOVER_GAP <= a < end and a >= float(b.end) - HANDOVER), None)
+        if clear_by is not None:
+            end = clear_by
+        first = _earliest_draw(b, words)
+        out[b.id] = BoardBands([(a, z) for a, z in ws if a < end and z > first], clear_by)
+    return out
+
+
 def _layout_for(layouts: Any, board: Any) -> Layout | None:
     if isinstance(layouts, Mapping):
         return layouts.get(board.id)
@@ -198,7 +264,9 @@ def _layout_for(layouts: Any, board: Any) -> Layout | None:
 
 
 def _place(s: Slot, clip_start: float, duration: float) -> None:
-    """Start, end and landing moment from the slot's length, kept inside the clip."""
+    """Start, end and landing moment from the slot's length, kept inside the clip (and, for an element laid out in
+    the band's area, after the band has gone: `not_before`)."""
+    clip_start = max(clip_start, s.not_before)
     if s.kind == "puff":
         appear = s.target - PUFF_IN
         s.start, s.end = appear - PUFF_LEAD, appear - PUFF_LEAD + drawon.PUFF_SECONDS
@@ -236,6 +304,18 @@ def _place(s: Slot, clip_start: float, duration: float) -> None:
         s.land = s.target
 
 
+def _in_band_zone(lay: Layout, placed: Placed | None, mark: Mark | None) -> bool:
+    """Whether a late element (one the layout let use the band's area) reaches into the band zone."""
+    z = lay.band_zone_top
+    if z is None:
+        return False
+    if placed is not None:
+        return not placed.early and placed.box[3] > z
+    if mark is not None:
+        return not mark.early and any(pt[1] > z - 2 * lay.stroke_px for path in mark.paths for pt in path)
+    return False
+
+
 def solve_timeline(plan: Any, layouts: Any, readings: Iterable[Any] = (), duration: float | None = None, *,
                    words: Sequence[Any] | None = None, f90: Mapping[str, float] | None = None, clip_start: float = 0.0,
                    H: int = 1080, allow_changes: bool = True) -> Schedule | bp.ChangeRequest:
@@ -253,6 +333,21 @@ def solve_timeline(plan: Any, layouts: Any, readings: Iterable[Any] = (), durati
     bands = _windows(readings)
     f90 = dict(f90 or {})
     end_of_clip = float(duration) if duration is not None else max((b.end for b in boards), default=0.0) + 5.0
+    seen_under = band_windows([b for b in boards if _layout_for(layouts, b) is not None], bands, words, end_of_clip)
+
+    def clear_by(bid: str) -> float | None:
+        """When the board must have cleared: before a reading handed to the next board, and before any band it was
+        not laid out for (one that starts once its first element is drawing: the next board's first element was
+        dropped, say, and this board would otherwise stay on screen into it)."""
+        u = seen_under.get(bid)
+        if u is None:
+            return None
+        mine = [s.start for s in slots.values() if s.board == bid]
+        if not mine:
+            return u.clear_by
+        t0 = min(mine)
+        later = [a for a, z in bands if (a, z) not in u.windows and a >= t0]
+        return min(later + ([u.clear_by] if u.clear_by is not None else []), default=None)
     slots: dict[str, Slot] = {}
     notes: list[str] = []
     order: list[str] = []
@@ -302,6 +397,10 @@ def solve_timeline(plan: Any, layouts: Any, readings: Iterable[Any] = (), durati
             s.points_at = tuple(r for r in refs if r and r in by_id and by_id[r].kind == "picture" and r != e.id
                                 and r in lay.elements)
             s.unit = _g(e, "names", "") if (kind == "label" and _g(e, "names", "") in lay.elements) else e.id
+            under = seen_under.get(b.id)
+            if under is not None and under.last_end is not None and _in_band_zone(lay, placed, mark):
+                # laid out in the band's area: it starts drawing only once the band has gone
+                s.not_before = under.last_end + AFTER_BAND
             _place(s, clip_start, end_of_clip)
             slots[s.id] = s
         if any(s.board == b.id for s in slots.values()):
@@ -384,18 +483,21 @@ def solve_timeline(plan: Any, layouts: Any, readings: Iterable[Any] = (), durati
             break
         if changed:
             continue
-        # 3. clears between boards: just in time, after a hold
-        for a, z in zip(order, order[1:]):
+        # 3. clears between boards: just in time (or before a reading handed to the next board), after a hold
+        for a, z in zip(order, order[1:] + [""]):
             sa = [s for s in slots.values() if s.board == a]
             sz = [s for s in slots.values() if s.board == z]
-            if not sa or not sz:
+            by = clear_by(a)
+            if not sa or (not sz and by is None):
                 continue
             last = max(sa, key=lambda s: (s.end, s.anchor))
-            first = min(sz, key=lambda s: (s.start, s.anchor))
+            first = min(sz, key=lambda s: (s.start, s.anchor)) if sz else None
             hold = holds.get((a, z), HOLD)
-            if first.start - CLEAR - last.end >= hold - 1e-9:
+            deadline = min(first.start if first is not None else math.inf, by if by is not None else math.inf)
+            if deadline - CLEAR - last.end >= hold - 1e-9:
                 continue
-            if (first.kind in ("picture", "stroke", "counter") and shorten(first)) or \
+            pushed_by_next = first is not None and (by is None or first.start <= by)
+            if (pushed_by_next and first.kind in ("picture", "stroke", "counter") and shorten(first)) or \
                     (last.kind in ("picture", "label") and shorten(last)):
                 changed = True
                 break
@@ -403,11 +505,12 @@ def solve_timeline(plan: Any, layouts: Any, readings: Iterable[Any] = (), durati
                 holds[(a, z)] = HOLD_MIN
                 changed = True
                 break
-            if last.connector or last.free_label:
+            if last.connector or last.free_label or not pushed_by_next:
                 lose = last
             else:
                 lose = min((last, first), key=lambda x: (x.priority, -x.anchor))
-            req = drop(lose, "no time to clear the board before the next one starts")
+            req = drop(lose, "no time to clear the board before the next one starts" if pushed_by_next else
+                       "no time to clear the board before the reading that opens the next one")
             if req:
                 return req
             changed = True
@@ -421,13 +524,16 @@ def solve_timeline(plan: Any, layouts: Any, readings: Iterable[Any] = (), durati
     clears: list[Clear] = []
     shown: dict[str, tuple[float, float]] = {}
     begin = clip_start
-    for a, z in zip(order, order[1:]):
-        first = min(s.start for s in slots.values() if s.board == z)
-        clears.append(Clear(a, first - CLEAR, first, z, holds.get((a, z), HOLD)))
-        shown[a] = (begin, first)
-        begin = first
-    if order:
-        shown[order[-1]] = (begin, max(end_of_clip, begin))
+    for a, z in zip(order, order[1:] + [""]):
+        by = clear_by(a)
+        first = min((s.start for s in slots.values() if s.board == z), default=None) if z else None
+        if first is None and by is None:
+            shown[a] = (begin, max(end_of_clip, begin))
+            break
+        end = min(first if first is not None else math.inf, by if by is not None else math.inf)
+        clears.append(Clear(a, end - CLEAR, end, z, holds.get((a, z), HOLD)))
+        shown[a] = (begin, end)
+        begin = end
     for s in slots.values():
         if abs(s.error) > TOLERANCE + 1e-6:
             notes.append(f"{s.id}: lands {s.error:+.2f} s from its word (the clip's start or end left no room).")
@@ -903,7 +1009,9 @@ class BoardRenderer(render.Renderer):
             if a <= t < z:
                 return b
         last = self.btl.schedule.boards[-1] if self.btl.schedule.boards else None
-        return last if last is not None and t >= self.btl.schedule.shown[last][1] else None
+        if last is None or any(c.board == last for c in self.btl.schedule.clears):
+            return None              # (the last board cleared before a reading that opens what comes next)
+        return last if t >= self.btl.schedule.shown[last][1] else None
 
     def canvas(self, board: str, t: float) -> np.ndarray:
         """The board with every element finished by t baked in (in a fixed order, so any route gives the same)."""
@@ -984,11 +1092,23 @@ def item_shapes(items: Mapping[str, Any]) -> dict[str, Any]:
     return out
 
 
-def band_for(overlays: Sequence[verses.Overlay], windows: Sequence[tuple[float, float]]):
-    """`fit_board`'s band_for: (band top, last reading end, readings) of a board, from the band windows that
-    overlap it (a band's tail can run 0.6 s into the next board) and the real overlay pages."""
+def band_for(overlays: Sequence[verses.Overlay], windows: Sequence[tuple[float, float]],
+             boards: Callable[[], Sequence[Any]] | Sequence[Any] | None = None, words: Sequence[Any] | None = None,
+             duration: float | None = None):
+    """`fit_board`'s band_for: (band top, last reading end, readings) of a board. With `boards` (the plan's boards
+    in order, or a function giving the current ones), the band windows the board is seen under (`band_windows`:
+    from its first drawing to the next board's first element, less a reading handed to the next board); without,
+    the band windows that overlap its sentences. The band top is the tallest of the real overlay pages shown in
+    those windows."""
     def f(board: Any):
-        ws = [(a, z) for a, z in windows if a < board.end and z > board.start]
+        if boards is None:
+            ws = [(a, z) for a, z in windows if a < board.end and z > board.start]
+        else:
+            bs = [board if x.id == board.id else x for x in (boards() if callable(boards) else boards)]
+            if not any(x.id == board.id for x in bs):
+                bs = sorted(bs + [board], key=lambda x: x.start)
+            under = band_windows(bs, windows, words, duration).get(board.id)
+            ws = list(under.windows) if under is not None else []
         if not ws:
             return None, None, []
         tops = [band_top_of(o.png) for o in overlays if any(o.start < z and o.end > a for a, z in ws)]
@@ -997,14 +1117,59 @@ def band_for(overlays: Sequence[verses.Overlay], windows: Sequence[tuple[float, 
     return f
 
 
+def band_rect(overlay: verses.Overlay, W: int, H: int) -> tuple[int, int, int, int] | None:
+    """Where the scripture band page is drawn (frame pixels), as `render.Renderer._draw_verse` places it: the page
+    picture's opaque part, raised 0.012 H."""
+    with Image.open(overlay.png) as im:
+        im = im.convert("RGBA")
+        if im.size != (W, H):
+            im = im.resize((W, H), Image.LANCZOS)
+        if im.getbbox() is None:
+            return None
+        layer, x, y = render.trim(im)
+    h, w = layer.shape[:2]
+    y -= round(H * 0.012)
+    return (x, y, x + w, y + h)
+
+
+def band_conflicts(schedule: Schedule, boards_layouts: Iterable[tuple[Any, Layout]],
+                   overlays: Sequence[verses.Overlay], W: int, H: int) -> list[str]:
+    """Every element that is on screen (from the moment it starts drawing until its board has cleared) at a time a
+    band page is up, where the band is drawn. Empty when the band never covers or touches anything."""
+    pages = [(o.start, o.end, r) for o in overlays if (r := band_rect(o, W, H)) is not None]
+    out: list[str] = []
+    for board, lay in boards_layouts:
+        span = schedule.shown.get(board.id)
+        if span is None:
+            continue
+        for s in schedule.board_slots(board.id):
+            if s.id in lay.elements:
+                box = lay.elements[s.id].box
+            elif s.id in lay.marks and lay.marks[s.id].paths:
+                pts = [pt for path in lay.marks[s.id].paths for pt in path]
+                pad = lay.stroke_px * 2
+                box = (min(p[0] for p in pts) - pad, min(p[1] for p in pts) - pad, max(p[0] for p in pts) + pad,
+                       max(p[1] for p in pts) + pad)
+            else:
+                continue
+            for a, z, (x0, y0, x1, y1) in pages:
+                if s.start <= z and a < span[1] and box[0] < x1 and x0 < box[2] and box[1] < y1 and y0 < box[3]:
+                    out.append(f"{s.id} on board {board.id} (on screen {s.start:.2f}-{span[1]:.2f} s) meets the band "
+                               f"shown {a:.2f}-{z:.2f} s")
+    return out
+
+
 def layout_plan(plan: bp.ResolvedPlan, items: Mapping[str, Any], W: int, H: int, overlays: Sequence[verses.Overlay],
                 words: Sequence[Any] | None = None, *, chips: bool = False, settings: bp.BoardSettings | None = None,
-                lettering: str = "") -> tuple[bp.ResolvedPlan, list[tuple[Any, Layout]]]:
+                lettering: str = "", duration: float | None = None) -> tuple[bp.ResolvedPlan, list[tuple[Any, Layout]]]:
     """Lay out every board with `board_layout.fit_board`, applying its change requests with the plan owner's
-    `board_plan.apply_change`. Returns the changed plan and the (board, layout) pairs in board order."""
+    `board_plan.apply_change`. Each board keeps clear of the bands it is seen under (`band_windows`; `duration`:
+    the clip's length, how long the last board can stay). Returns the changed plan and the (board, layout) pairs
+    in board order."""
     shapes = item_shapes(items)
     holder = [plan]
     windows = _windows(plan.readings)
+    bands = band_for(overlays, windows, lambda: holder[0].boards, words, duration)
 
     def apply(board: Any, req: Any) -> list[Any]:
         holder[0] = bp.apply_change(holder[0], req, list(words or []), settings)
@@ -1015,14 +1180,14 @@ def layout_plan(plan: bp.ResolvedPlan, items: Mapping[str, Any], W: int, H: int,
         if not bp.parts_of(holder[0], b.id):
             continue
         current = next(x for x in holder[0].boards if x.id == b.id)
-        pairs += fit_board(current, shapes, W, H, band_for=band_for(overlays, windows), apply_change=apply,
-                           chips=chips, lettering=lettering)
+        pairs += fit_board(current, shapes, W, H, band_for=bands, apply_change=apply, chips=chips,
+                           lettering=lettering)
     final = holder[0]
     by_id = {x.id: x for x in final.boards}
     out = []
     for b, lay in pairs:
         fb = by_id.get(b.id, b)
-        fb.band_top = band_for(overlays, windows)(fb)[0]
+        fb.band_top = bands(fb)[0]
         out.append((fb, lay))
     return final, out
 
@@ -1040,7 +1205,7 @@ def build_board_timeline(plan: bp.ResolvedPlan, items: Mapping[str, Any], words:
     notes: list[str] = []
     for round_ in range(max_rounds + 1):
         plan2, pairs = layout_plan(plan, items, W, H, overlays, words, chips=chips, settings=settings,
-                                   lettering=lettering_font)
+                                   lettering=lettering_font, duration=duration)
         pictures = prepare_pictures(pairs, items, cache_dir, theme.ink, theme.accent)
         sched = solve_timeline([b for b, _ in pairs], pairs, plan2.readings, duration, words=words,
                                f90={k: p.f90 for k, p in pictures.items()}, clip_start=clip_start, H=H,
@@ -1049,7 +1214,8 @@ def build_board_timeline(plan: bp.ResolvedPlan, items: Mapping[str, Any], words:
             notes.append(f"Timeline: dropped {sched.element} from board {sched.board}: {sched.reason}.")
             plan = bp.apply_change(plan2, sched, list(words), settings)
             continue
-        sched.notes = notes + sched.notes
+        sched.notes = notes + sched.notes + [f"Band: {c} (nothing should be under the scripture band)."
+                                             for c in band_conflicts(sched, pairs, overlays, W, H)]
         chapters = []
         sent_s = {s["id"]: s["s"] for s in plan2.sentences}
         for k, c in enumerate(plan2.chapters):

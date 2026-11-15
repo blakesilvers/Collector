@@ -36,14 +36,17 @@ def _fixture():
 def live_layout(board_id: str) -> tuple[object, Layout]:
     plan, items, (W, H) = _fixture()
     board = next(b for b in plan.boards if b.id == board_id)
-    ws = [(a, z) for a, z in R._windows(plan.readings) if a < board.end and z > board.start]
-    lay = bl.layout(board, items, W, H, band_top=board.band_top, last_reading_end=max(z for _, z in ws),
-                    readings=ws)
+    under = R.band_windows(plan.boards, R._windows(plan.readings), None, 120.0)[board_id]
+    top = min(BAND_TOPS[i] for i, w in enumerate(R._windows(plan.readings)) if w in under.windows)
+    lay = bl.layout(board, items, W, H, band_top=top, last_reading_end=under.last_end, readings=under.windows)
     assert isinstance(lay, Layout), lay
     return board, lay
 
 
 BOARDS = ["w1.b1", "w1.b2", "w1.b3"]
+# the top edge of each reading's band (frame pixels at 1920 x 1080), as the band code draws Luke 1:1 (twice), 1:2
+# and 1:3 (`board_layout.band_top_of` on the real overlay pages)
+BAND_TOPS = (728, 789, 789, 850)
 
 
 def _usable_bottom(lay: Layout) -> int:
@@ -120,15 +123,32 @@ def test_free_labels_of_three_words_or_more_take_two_lines():
                 assert len(lay.elements[e.id].lines) == 2, e.text
 
 
-def test_a_label_showing_what_one_picture_shows_is_its_caption():
-    # "120 disciples" and the crowd both show the 120 disciples; "place Jesus' birth" and the wheel of seasons both
-    # show the claim that Luke's events place the birth in a season
-    for bid, label, picture in (("w1.b3", "w1.e32", "w1.e33"), ("w1.b1", "w1.e8", "w1.e6")):
-        _, lay = live_layout(bid)
-        lab, pic = lay.elements[label].box, lay.elements[picture].box
-        assert 0 <= lab[1] - pic[3] <= 0.03 * lay.height           # right under it
-        assert abs((lab[0] + lab[2]) / 2 - (pic[0] + pic[2]) / 2) <= 2   # centred on it
-        assert any(label in b.ids and picture in b.ids for b in lay.blocks)
+def test_a_label_showing_the_entity_one_picture_shows_is_its_caption():
+    # "120 disciples" and the crowd both show the entity "120 disciples": the label is the crowd's caption
+    _, lay = live_layout("w1.b3")
+    lab, pic = lay.elements["w1.e32"].box, lay.elements["w1.e33"].box
+    assert 0 <= lab[1] - pic[3] <= 0.03 * lay.height           # right under it
+    assert abs((lab[0] + lab[2]) / 2 - (pic[0] + pic[2]) / 2) <= 2   # centred on it
+    assert any("w1.e32" in b.ids and "w1.e33" in b.ids for b in lay.blocks)
+
+
+def test_a_label_showing_the_claim_one_picture_illustrates_sits_beside_it():
+    # "place Jesus' birth" and the wheel of seasons both show a claim (that the events place the birth in a season):
+    # the label quotes the point, it does not name the wheel, so it is set beside the wheel, not under it as a caption
+    board, lay = live_layout("w1.b1")
+    e8 = next(e for e in board.elements if e.id == "w1.e8")
+    assert e8.shows not in {x.id for x in board.entities}
+    lab, pic = lay.elements["w1.e8"].box, lay.elements["w1.e6"].box
+    assert lab[0] >= pic[2] or lab[2] <= pic[0]                  # beside it, not under it
+    assert lab[1] < pic[3] and pic[1] < lab[3]                   # level with it
+    assert lab[0] - pic[2] <= 0.08 * lay.width or pic[0] - lab[2] <= 0.08 * lay.width
+    assert any("w1.e8" in b.ids and "w1.e6" in b.ids for b in lay.blocks)   # one block: never split across rows
+
+
+def test_a_label_and_picture_sharing_nothing_are_not_tied():
+    # no rule ties a label to a picture by elimination: "the story of another birth" shows a claim no picture shows
+    _, lay = live_layout("w1.b1")
+    assert all(b.ids == ["w1.e10"] for b in lay.blocks if "w1.e10" in b.ids)
 
 
 @pytest.mark.parametrize("bid,arrow", [("w1.b2", "w1.e24"), ("w1.b3", "w1.e38")])

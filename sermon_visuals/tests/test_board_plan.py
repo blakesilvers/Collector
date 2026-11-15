@@ -931,3 +931,84 @@ def test_the_ceiling_counts_the_schema_in_the_system_prompt(cfg, monkeypatch):
     rate = max(cfg.studio.claude_input_usd_per_mtok, cfg.studio.claude_cache_write_usd_per_mtok)
     extra = len(B._reply_format().encode("utf-8"))
     assert with_schema - without == pytest.approx(extra * rate / 1e6)
+
+
+# ---------- a board is mostly pictures: labels standing alone are capped ----------
+
+def _pic(eid, i, shows):
+    return B.PictureElement(id=eid, kind="picture", shows=shows, sentence=0, anchor="x", anchor_index=i,
+                            anchor_time=float(i), subject="a clay jar")
+
+
+def _lab(eid, i, shows, text, names="", emphasis=False):
+    return B.LabelElement(id=eid, kind="label", shows=shows, sentence=0, anchor="x", anchor_index=i,
+                          anchor_time=float(i), words=text, names=names, emphasis=emphasis, word_first=i,
+                          word_last=i, text=text)
+
+
+def _arrow(eid, i, src, tgt):
+    return B.ConnectorElement(id=eid, kind="arrow", shows="r1", sentence=0, anchor="x", anchor_index=i,
+                              anchor_time=float(i), source=src, target=tgt)
+
+
+def _board(*els):
+    return B.ResolvedBoard(id="w1.b1", window="w1", first=0, last=0, word_first=0, word_last=0, start=0.0,
+                           end=30.0, elements=list(els))
+
+
+def test_labels_standing_alone_are_those_tied_to_no_picture():
+    b = _board(_pic("p1", 1, "n1"), _pic("p2", 2, "c2"), _pic("p3", 3, "aesthetic"),
+               _lab("l1", 4, "n9", "a good historian", names="p1"),   # names a picture: its caption
+               _lab("l2", 5, "c2", "place his birth"),                # shows what p2 illustrates: set beside it
+               _lab("l3", 6, "c3", "the story of another birth"),     # alone
+               _lab("l4", 7, "aesthetic", "in order"))               # alone (an aesthetic picture shows nothing)
+    assert [e.id for e in B.standing_alone(b)] == ["l3", "l4"]
+    assert B.free_label_cap(b) == 1                                   # half of three pictures, at least one
+
+
+def test_extra_labels_standing_alone_go_the_least_needed_first():
+    b = _board(_pic("p1", 1, "n1"), _pic("p2", 2, "n2"), _pic("p3", 3, "n3"), _pic("p4", 4, "n4"),
+               _lab("a", 5, "c1", "reported among the first Christians"),
+               _lab("b", 6, "c2", "put the whole thing together"),
+               _lab("c", 7, "c3", "a good rundown"),
+               _arrow("arr", 8, "b", "c"),
+               _lab("d", 9, "c4", "set them in order", emphasis=True))
+    assert B.free_label_cap(b) == 2
+    lose, why = B._free_labels(b)
+    assert lose.id == "a"                     # nothing refers to it, no emphasis: it goes first
+    assert "at most 2 with 4 picture(s)" in why and "mostly pictures" in why
+    b.elements.remove(lose)
+    lose, _ = B._free_labels(b)
+    assert lose.id == "b"                     # the rest are each kept for one reason; the longer goes
+    b.elements.remove(lose)
+    assert B._free_labels(b) is None
+
+
+def test_the_cap_drops_through_validation_with_a_message():
+    words, sents = synth("Luke wrote it down with care.", "He collected the records first.",
+                         "He set them in order for us.", "It was a good rundown of it all.",
+                         "He was not an eyewitness himself.")
+    claims = [{"id": f"c{i}", "sentence": i, "words": w, "gist": "", "kind": "event", "main": False} for i, w in
+              enumerate(["wrote it down with care", "collected the records first", "set them in order for us",
+                         "It was a good rundown of it all", "He was not an eyewitness himself"])]
+    els = [{"id": "e1", "kind": "picture", "shows": "c0", "sentence": 0, "anchor": "Luke", "subject": "a writer",
+            "drawing": "a man writing"},
+           {"id": "e2", "kind": "picture", "shows": "c1", "sentence": 1, "anchor": "records", "subject": "scrolls",
+            "drawing": "a stack of scrolls"},
+           {"id": "e3", "kind": "label", "shows": "c2", "sentence": 2, "anchor": "order", "words": "in order"},
+           {"id": "e4", "kind": "label", "shows": "c3", "sentence": 3, "anchor": "rundown", "words": "a good rundown"},
+           {"id": "e5", "kind": "label", "shows": "c4", "sentence": 4, "anchor": "eyewitness",
+            "words": "not an eyewitness"}]
+    p, drops = run_synth(words, sents, [board(0, 4, claims=claims, elements=els)])
+    alone = [e.id for e in B.standing_alone(p.boards[0])]
+    assert len(alone) == 1                     # two pictures: one label may stand alone
+    assert sum("more labels standing alone than this board allows" in r for r in drops.values()) == 2
+
+
+def test_system_prompt_asks_for_pictures_first_and_readings_that_open_a_board():
+    s = " ".join(B.SYSTEM_BOARD.split())
+    for needle in ("do not end a board with a reading", "the reading opens the board that goes on to explain it",
+                   "draw one to three pictures of what it names", "set beside it",
+                   "at most one for every two pictures on the board", "A board is mostly pictures",
+                   "only his exact words"):
+        assert needle.lower() in s.lower(), needle

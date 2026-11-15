@@ -12,11 +12,13 @@ What it does, in order (design section 4):
    joined into one block, with a gutter above or below for the mark; a label that names the mark (by id, or said
    in the same breath: same sentence, a few words from the mark's anchor, or sharing its anchor word) is set right
    beside it. A label that names nothing but is the one label showing what exactly one picture shows (the plan's
-   `shows`) is that picture's caption. Label widths are measured with the lettering font at the size they will be
+   `shows`, the same id) is tied to that picture: under it as its caption when that id is an entity ("120
+   disciples" and the crowd), beside it when it is a claim or relation the picture illustrates. Label widths are measured with the lettering font at the size they will be
    drawn; a free label of three words or more takes two lines, a label of four words or more is lettered smaller;
    text never goes below 0.035 H. Blocks joined by an arrow or line sit at least LINK_GAP apart in a row.
-2. Time classes, per element. On a board with a reading, an element on screen while the band is up (its word
-   before the board's last reading ends, or its drawing starting, up to DRAW_LEAD earlier, before then) is early
+2. Time classes, per element. On a board with a reading (the band windows it is seen under, which the caller works
+   out: `board_render.band_windows`), an element on screen while the band is up (its word before the board's last
+   reading ends, or its drawing starting, up to DRAW_LEAD earlier, before then) is early
    and must end above the band zone (band top minus 0.025 H); the pictures of one `group` are early together.
    Everything else may use the whole safe area, the band's area included: a label said after the reading may sit
    under a picture that had to stay above it, a row lifted for its early parts lets the late blocks at its end
@@ -710,6 +712,22 @@ def _mark_named(label: _El, marks: list[_El]) -> _El | None:
     return best[1] if best else None
 
 
+class _Everything:
+    """Stands in for the entity ids of a board that does not list its entities (a test stand-in): every `shows` id
+    counts as one, as before entities and claims were told apart."""
+
+    def __contains__(self, _: object) -> bool:
+        return True
+
+
+def _entity_ids(board: Any):
+    """The ids of the board's entities (the people, groups and things he names), or _Everything when the board
+    object has no `entities` at all."""
+    if not hasattr(board, "entities"):
+        return _Everything()
+    return {str(_g(x, "id", "")) for x in (_g(board, "entities", []) or [])}
+
+
 def _build_blocks(ctx: _Ctx, live: list[_El]) -> list[_Block]:
     ids = {e.id for e in live}
     pics = [e for e in live if e.kind == "picture"]
@@ -725,9 +743,12 @@ def _build_blocks(ctx: _Ctx, live: list[_El]) -> list[_Block]:
     free: list[_El] = []
     spans = [e for e in live if e.kind in GUTTER_KINDS and _g(e.obj, "spans", [])]
     by_mark: dict[str, list[str]] = {}
-    # a label that names nothing but is the one label showing what exactly one picture on the board shows (the
-    # plan says both draw one thing: "120 disciples" and the crowd) is set under that picture, as its caption;
-    # a label a bracket, brace or timeline spans, or a connector joins, keeps its own place
+    # a label that names nothing but is the one label showing what exactly one picture on the board shows is tied
+    # to that picture by the plan itself (the same `shows` id, never by elimination). When that id is an entity
+    # (the plan says both draw one thing: "120 disciples" and the crowd) the label is the picture's caption, set
+    # under it; when it is a claim or relation (the picture illustrates a point the label quotes: "place Jesus'
+    # birth" and a wheel of seasons) the label is set beside the picture, not under it, since it does not name it.
+    # A label a bracket, brace or timeline spans, or a connector joins, keeps its own place.
     shown: dict[str, list[_El]] = {}
     for e in pics:
         if e.shows and not e.aesthetic:
@@ -736,6 +757,8 @@ def _build_blocks(ctx: _Ctx, live: list[_El]) -> list[_Block]:
     tied |= {str(_g(e.obj, k, "")) for e in live if e.kind in CONNECTOR_KINDS for k in ("source", "target")}
     unnamed = [e for e in live if e.kind == "label" and not str(_g(e.obj, "names", "")) and e.id not in tied]
     shown = {k: v for k, v in shown.items() if len(v) == 1 and sum(1 for e in unnamed if e.shows == k) == 1}
+    entities = _entity_ids(ctx.board)
+    beside: dict[str, list[str]] = {}
     for e in live:
         if e.kind != "label":
             continue
@@ -749,7 +772,12 @@ def _build_blocks(ctx: _Ctx, live: list[_El]) -> list[_Block]:
         elif not n and e.id not in tied and e.shows in shown and e.role != "term":
             p = shown[e.shows][0]
             g = str(_g(p.obj, "group", ""))
-            if g and len(groups.get(g, [])) > 1:
+            if e.shows not in entities:
+                if g and len(groups.get(g, [])) > 1:
+                    free.append(e)          # beside a whole group: its own block, next to it in speech order
+                else:
+                    beside.setdefault(p.id, []).append(e.id)
+            elif g and len(groups.get(g, [])) > 1:
                 group_labels.setdefault(g, []).append(e.id)
             else:
                 under.setdefault(p.id, []).append(e.id)
@@ -765,6 +793,7 @@ def _build_blocks(ctx: _Ctx, live: list[_El]) -> list[_Block]:
             g = str(_g(e.obj, "group", ""))
             members = groups.get(g, [e.id]) if g else [e.id]
             subs = [_Sub(m, "picture", under.get(m, []), g) for m in members]
+            subs += [_Sub(lid, "label", []) for m in members for lid in beside.get(m, [])]
             bl = group_labels.get(g, []) if g else []
         elif e.kind == "counter":
             members, subs, bl = [e.id], [_Sub(e.id, "counter", under.get(e.id, []))], []
@@ -772,7 +801,8 @@ def _build_blocks(ctx: _Ctx, live: list[_El]) -> list[_Block]:
             members, subs, bl = [e.id], [_Sub(e.id, "label", [])], []
         else:
             continue
-        all_ids = members + [l for s in subs for l in s.labels] + bl
+        all_ids = members + [s.head for s in subs if s.head and s.head not in members] + \
+            [l for s in subs for l in s.labels] + bl
         seen.update(all_ids)
         blocks.append(_Block(subs, all_ids, 0.0, 0, False, block_labels=bl))
     owner = {i: b for b in blocks for i in b.ids}
@@ -1306,6 +1336,7 @@ def _place(ctx: _Ctx, cand: _Candidate, blocks: list[_Block]) -> tuple[dict[str,
     gutters: dict[str, tuple] = {}
     bplaces: list[BlockPlace] = []
     growable: dict[str, tuple[set[str], _Geo]] = {}
+    keep_side: dict[str, str] = {}      # a picture with a label beside it grows away from that label
     marked: list[Rect] = []
     for bi, b in enumerate(sorted(blocks, key=lambda b: (b.first, b.order))):
         if id(b) not in cand.pos:
@@ -1374,8 +1405,14 @@ def _place(ctx: _Ctx, cand: _Candidate, blocks: list[_Block]) -> tuple[dict[str,
             marked.append(bplaces[-1].box)
         elif len(b.subs) == 1 and b.subs[0].head_kind == "picture" and cand.geo.of(b) is cand.geo:
             growable[b.subs[0].head] = (set(b.ids), cand.geo)   # (a late block drawn larger has had its growth)
+        elif (b.subs and b.subs[0].head_kind == "picture" and not b.subs[0].group and cand.geo.of(b) is cand.geo
+              and all(sb.head_kind == "label" for sb in b.subs[1:])):
+            pic = b.subs[0].head           # a picture with labels beside it: they stay put, it grows away from them
+            growable[pic] = ({pic, *b.subs[0].labels}, cand.geo)
+            right = all(placed[sb.head].box[0] >= placed[pic].box[2] for sb in b.subs[1:])
+            keep_side[pic] = "right" if right else "left"
     if growable:
-        _grow(ctx, placed, growable, marked)
+        _grow(ctx, placed, growable, marked, keep_side)
         for bp_ in bplaces:
             boxes = [placed[i].box for i in bp_.ids if i in placed] + [bp_.box]
             bp_.box = (min(r[0] for r in boxes), min(r[1] for r in boxes), max(r[2] for r in boxes),
@@ -1391,7 +1428,7 @@ def _picture_area(ctx: _Ctx, placed: dict[str, Placed]) -> int:
 
 
 def _grow(ctx: _Ctx, placed: dict[str, Placed], growable: dict[str, tuple[set[str], "_Geo"]],
-          keep_clear: Sequence[Rect] = ()) -> None:
+          keep_clear: Sequence[Rect] = (), keep_side: dict[str, str] | None = None) -> None:
     """Pictures grow into the room the arrangement left around them: each lone picture (no group, no bracket or
     brace) grows about its ground line (bottom centre kept, so labels under it and the row's ground line stay) in
     small even steps, all together, while it keeps a column gap from everything beside it and a row gap from
@@ -1408,9 +1445,15 @@ def _grow(ctx: _Ctx, placed: dict[str, Placed], growable: dict[str, tuple[set[st
         cap = SIZE_CAP.get(size, SIZE_CAP["medium"]) * ctx.H
         limit[pid] = max(1.0, min(GROW_MAX, cap / max(y1 - y0, 1)))
 
+    side = keep_side or {}
+
     def box_at(pid: str, k: float) -> Rect:
         x0, y0, x1, y1 = start[pid]
         cx, w, h = (x0 + x1) / 2, (x1 - x0) * k, (y1 - y0) * k
+        if side.get(pid) == "right":          # the edge facing its label beside it stays where it is
+            cx = x1 - w / 2
+        elif side.get(pid) == "left":
+            cx = x0 + w / 2
         cx = min(max(cx, sx0 + w / 2), sx1 - w / 2)
         return (cx - w / 2, y1 - h, cx + w / 2, y1)
 

@@ -394,7 +394,11 @@ exactly as they appear in the sentences; never write word positions.
 
 Boards. One board per stretch of thought (a section), about 20 to 90 seconds, covering the sentences you are asked
 to plan, in order, with no gaps. Scripture readings are listed for you and are fixed: never plan a reading, never
-end a board inside one.
+end a board inside one. While a reading is read its band covers the bottom third of the board, so everything on
+the board by then must fit above it, and only what is drawn after the reading may use that room. So do not end a
+board with a reading: put the board break before it, so the reading opens the board that goes on to explain it
+(or keep it inside a board, with more drawn after it), and while it is read draw one to three pictures of what it
+names.
 
 Work in order for each board:
 1. Entities: the people, groups, things, places, times and quantities he names, each with 1 to 8 of his exact
@@ -431,8 +435,10 @@ Work in order for each board:
      fewest of his words that carry the point (a name, a number, a key word, "eyewitnesses", "120", "in order"),
      so the board reads as drawing more than text; take a longer phrase only when no shorter run of his words
      says it. No label during a reading: the scripture band already shows those words. A label that says what a
-     picture shows names that picture (names = its id) and sits under it; a label standing alone, with no picture,
-     should be rare. At most one label per board has emphasis.
+     picture shows names that picture (names = its id) and sits under it as its caption; a label quoting the point
+     a picture illustrates shows the same claim as that picture and is set beside it. A label standing alone
+     (naming no picture, showing nothing a picture shows) should be rare: at most one for every two pictures on
+     the board; extra ones are dropped, the longest first. At most one label per board has emphasis.
    - arrow / line: joins two elements already drawn (or the picture being drawn on that word) and shows one of
      your relations, from the element showing its source to the element showing its target.
    - bracket / brace / timeline: gathers elements (a timeline 2 to 7) and shows a claim or relation about all of
@@ -453,7 +459,8 @@ Never place a person or event somewhere he says they were not. Puffs only on cou
 board, never during a reading and never on a person.
 
 Density like the approved example: 3 to 8 pictures and at most 18 elements per board, roughly one element every
-2 to 3 seconds in dense explanation, fewer in narrative or reading."""
+2 to 3 seconds in dense explanation, fewer in narrative or reading. A board is mostly pictures, its labels short
+captions under or beside them."""
 
 
 # ---------- the reply format ----------
@@ -1022,6 +1029,7 @@ STRIKE_REACH = 6            # a struck thing is named within this many words aft
 COUNTER_REACH = 4           # a counted thing is named within this many words of the number word
 NO_PUFF_NEAR_READING = 1.0
 PUFF_SHARE = 10             # at most one puff in this many pictures in the run (rounded up)
+FREE_LABEL_SHARE = 0.5      # labels standing alone: at most this many per picture on the board (at least one)
 
 PRIORITY = {"line": 0, "free_label": 1, "arrow": 2, "bracket": 2, "brace": 2, "timeline": 2, "strike": 2,
             "counter": 2, "label": 3, "picture": 4}  # density drops lowest first
@@ -1673,10 +1681,40 @@ def _density(board: ResolvedBoard, settings: BoardSettings) -> tuple[BoardElemen
     return None
 
 
+def standing_alone(board: ResolvedBoard) -> list[LabelElement]:
+    """The labels that stand alone on a board: they name no picture and no picture on the board shows what they
+    show (a label showing the same entity or claim as a picture is set under or beside it)."""
+    pictured = {e.shows for e in board.elements if e.kind == "picture" and e.shows and e.shows != "aesthetic"}
+    return [e for e in board.elements if isinstance(e, LabelElement) and not e.names and e.shows not in pictured]
+
+
+def free_label_cap(board: ResolvedBoard) -> int:
+    """How many labels may stand alone on a board: FREE_LABEL_SHARE of its pictures, at least one."""
+    return max(1, int(FREE_LABEL_SHARE * sum(1 for e in board.elements if e.kind == "picture")))
+
+
+def _free_labels(board: ResolvedBoard) -> tuple[BoardElement, str] | None:
+    """A board is mostly pictures: past `free_label_cap` labels standing alone, the least needed goes. A label a
+    connector, bracket, brace, timeline, counter or strike refers to, one with emphasis and one with a pattern role
+    are kept before others; then the shorter; then the earlier."""
+    alone = standing_alone(board)
+    cap = free_label_cap(board)
+    if len(alone) <= cap:
+        return None
+    refs: set[str] = set()
+    for e in board.elements:
+        refs |= {getattr(e, k, "") for k in ("source", "target", "strikes", "counts")} | set(getattr(e, "spans", []))
+    lose = min(alone, key=lambda e: (int(e.id in refs) + int(e.emphasis) + int(bool(e.role)),
+                                     -len(e.text.split()), -e.anchor_index))
+    n = sum(1 for e in board.elements if e.kind == "picture")
+    return lose, (f"more labels standing alone than this board allows ({len(alone)}; at most {cap} with {n} "
+                  "picture(s)): a board is mostly pictures")
+
+
 def _settle(ctx: _Ctx, board: ResolvedBoard) -> None:
     close(ctx, board)
     while True:
-        hit = _clash(ctx, board) or _density(board, ctx.settings)
+        hit = _clash(ctx, board) or _density(board, ctx.settings) or _free_labels(board)
         if hit is None:
             break
         _drop_element(ctx, board, *hit)

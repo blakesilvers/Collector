@@ -87,9 +87,10 @@ def check(s: R.Schedule, tol=R.TOLERANCE):
         units = {x.unit for x in s.slots.values() if x.start <= t < x.end}
         assert len(units) <= R.MAX_AT_ONCE, (t, units)
     for c in s.clears:
-        first = min(x.start for x in s.slots.values() if x.board == c.next_board)
         last = max(x.end for x in s.slots.values() if x.board == c.board)
-        assert c.end == pytest.approx(first)                 # just in time: never blank for long
+        if c.next_board:
+            first = min(x.start for x in s.slots.values() if x.board == c.next_board)
+            assert c.end <= first + 1e-6                     # just in time, or before a reading handed on
         assert c.end - c.start == pytest.approx(R.CLEAR)
         assert c.start >= last + R.HOLD_MIN - 1e-6           # the last element is seen complete
     return s
@@ -111,7 +112,11 @@ def test_the_mock_plan_lands_every_element_on_its_word():
     assert drops == []
     plan2, pairs = R.layout_plan(plan, {}, 1920, 1080, [], words)   # placeholders: no pictures needed
     s = check(R.solve_timeline([b for b, _ in pairs], pairs, plan2.readings, 300.0, words=words))
-    assert len(s.slots) == 16 and s.max_error() < 1e-6 and s.clears == []
+    assert len(s.slots) == 16 and s.max_error() < 1e-6
+    # Luke 1:3 is read after the board's last sentence, opening what comes next: the board clears before it
+    luke_1_3 = next(r["start"] for r in plan2.readings if r["reference"] == "Luke 1:3")
+    assert [(c.board, c.next_board) for c in s.clears] == [("w1.b1", "")]
+    assert s.clears[0].end == pytest.approx(luke_1_3) and s.shown["w1.b1"][1] == pytest.approx(luke_1_3)
     assert s.slots["w1.e4"].kind == "puff"                          # the one puff, not near Luke 1:2
     assert s.slots["w1.e16"].unit == "w1.e15"                       # "records" is written with its picture
     # the arrow on "so" points at the records table, which lands 1.4 s later
