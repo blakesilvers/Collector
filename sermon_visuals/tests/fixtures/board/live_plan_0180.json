@@ -1,0 +1,1514 @@
+{
+ "about": "about_christmas 3:00-5:00, the board plan of the first live run (three boards, 33 elements), for the layout tests. His words and scripture only; planner prose blanked; pictures as [width, height, ink box].",
+ "frame": [
+  1920,
+  1080
+ ],
+ "plan": {
+  "title": "About Christmas",
+  "chapters": [
+   {
+    "first": 0,
+    "title": ""
+   },
+   {
+    "first": 7,
+    "title": ""
+   },
+   {
+    "first": 14,
+    "title": ""
+   }
+  ],
+  "boards": [
+   {
+    "id": "w1.b1",
+    "window": "w1",
+    "first": 0,
+    "last": 6,
+    "word_first": 0,
+    "word_last": 106,
+    "start": 0.11,
+    "end": 38.49,
+    "entities": [
+     {
+      "id": "w1.n1",
+      "sentence": 0,
+      "words": "they",
+      "kind": "group",
+      "word_first": 2,
+      "word_last": 2
+     },
+     {
+      "id": "w1.n2",
+      "sentence": 1,
+      "words": "Luke",
+      "kind": "person",
+      "word_first": 28,
+      "word_last": 28
+     },
+     {
+      "id": "w1.n3",
+      "sentence": 1,
+      "words": "Jesus' birth",
+      "kind": "time",
+      "word_first": 36,
+      "word_last": 37
+     },
+     {
+      "id": "w1.n4",
+      "sentence": 2,
+      "words": "his gospel",
+      "kind": "object",
+      "word_first": 40,
+      "word_last": 41
+     },
+     {
+      "id": "w1.n5",
+      "sentence": 3,
+      "words": "John the Baptist",
+      "kind": "person",
+      "word_first": 63,
+      "word_last": 65
+     },
+     {
+      "id": "w1.n6",
+      "sentence": 4,
+      "words": "the very first verse of Luke 1",
+      "kind": "object",
+      "word_first": 70,
+      "word_last": 76
+     }
+    ],
+    "claims": [
+     {
+      "id": "w1.c1",
+      "sentence": 0,
+      "words": "they did not see fit to record it for us",
+      "gist": "",
+      "kind": "negation",
+      "main": true,
+      "word_first": 2,
+      "word_last": 11
+     },
+     {
+      "id": "w1.c2",
+      "sentence": 0,
+      "words": "I think they must have known roughly",
+      "gist": "",
+      "kind": "state",
+      "main": true,
+      "word_first": 13,
+      "word_last": 19
+     },
+     {
+      "id": "w1.c3",
+      "sentence": 1,
+      "words": "Luke records events that at least seasonally place Jesus' birth",
+      "gist": "",
+      "kind": "event",
+      "main": true,
+      "word_first": 28,
+      "word_last": 37
+     },
+     {
+      "id": "w1.c4",
+      "sentence": 2,
+      "words": "Luke begins his gospel with the story of another birth",
+      "gist": "",
+      "kind": "event",
+      "main": true,
+      "word_first": 38,
+      "word_last": 47
+     },
+     {
+      "id": "w1.c5",
+      "sentence": 4,
+      "words": "The story begins in the very first verse of Luke 1",
+      "gist": "",
+      "kind": "state",
+      "main": false,
+      "word_first": 66,
+      "word_last": 76
+     },
+     {
+      "id": "w1.c6",
+      "sentence": 5,
+      "words": "many have taken in hand to set forth in order a declaration",
+      "gist": "",
+      "kind": "scripture",
+      "main": false,
+      "word_first": 83,
+      "word_last": 94
+     }
+    ],
+    "relations": [
+     {
+      "id": "w1.r1",
+      "type": "contrast",
+      "source": "w1.c1",
+      "target": "w1.c2",
+      "stated": true,
+      "sentence": 0,
+      "words": "record it for us, but I think they must have known roughly",
+      "word_first": 8,
+      "word_last": 19,
+      "state": "checked"
+     },
+     {
+      "id": "w1.r2",
+      "type": "cause",
+      "source": "w1.c3",
+      "target": "w1.c2",
+      "stated": true,
+      "sentence": 0,
+      "words": "the reason I say that is because",
+      "word_first": 21,
+      "word_last": 27,
+      "state": "checked"
+     }
+    ],
+    "patterns": [
+     {
+      "type": "contrast",
+      "members": [
+       "w1.c1",
+       "w1.c2"
+      ],
+      "relations": [
+       "w1.r1"
+      ]
+     }
+    ],
+    "elements": [
+     {
+      "id": "w1.e1",
+      "kind": "picture",
+      "shows": "w1.n1",
+      "role": "",
+      "sentence": 0,
+      "anchor": "they",
+      "nth": 1,
+      "anchor_index": 2,
+      "anchor_time": 1.39,
+      "subject": "",
+      "drawing": "",
+      "reuse": "",
+      "size": "medium",
+      "group": "",
+      "puff": false,
+      "variant": 0
+     },
+     {
+      "id": "w1.e2",
+      "kind": "picture",
+      "shows": "w1.c1",
+      "role": "side_a",
+      "sentence": 0,
+      "anchor": "record",
+      "nth": 1,
+      "anchor_index": 8,
+      "anchor_time": 2.91,
+      "subject": "",
+      "drawing": "",
+      "reuse": "",
+      "size": "small",
+      "group": "",
+      "puff": false,
+      "variant": 0
+     },
+     {
+      "id": "w1.e5",
+      "kind": "picture",
+      "shows": "w1.n2",
+      "role": "",
+      "sentence": 1,
+      "anchor": "Luke",
+      "nth": 1,
+      "anchor_index": 28,
+      "anchor_time": 8.59,
+      "subject": "",
+      "drawing": "",
+      "reuse": "",
+      "size": "medium",
+      "group": "",
+      "puff": false,
+      "variant": 0
+     },
+     {
+      "id": "w1.e6",
+      "kind": "picture",
+      "shows": "w1.c3",
+      "role": "",
+      "sentence": 1,
+      "anchor": "seasonally",
+      "nth": 1,
+      "anchor_index": 34,
+      "anchor_time": 11.55,
+      "subject": "",
+      "drawing": "",
+      "reuse": "",
+      "size": "small",
+      "group": "",
+      "puff": false,
+      "variant": 0
+     },
+     {
+      "id": "w1.e8",
+      "kind": "label",
+      "shows": "w1.c3",
+      "role": "",
+      "sentence": 1,
+      "anchor": "birth",
+      "nth": 1,
+      "anchor_index": 37,
+      "anchor_time": 14.23,
+      "words": "place Jesus' birth",
+      "names": "",
+      "emphasis": false,
+      "word_first": 35,
+      "word_last": 37,
+      "text": "place Jesus' birth"
+     },
+     {
+      "id": "w1.e9",
+      "kind": "picture",
+      "shows": "w1.n4",
+      "role": "",
+      "sentence": 2,
+      "anchor": "gospel",
+      "nth": 1,
+      "anchor_index": 41,
+      "anchor_time": 16.11,
+      "subject": "",
+      "drawing": "",
+      "reuse": "",
+      "size": "medium",
+      "group": "",
+      "puff": false,
+      "variant": 0
+     },
+     {
+      "id": "w1.e10",
+      "kind": "label",
+      "shows": "w1.c4",
+      "role": "",
+      "sentence": 2,
+      "anchor": "birth",
+      "nth": 1,
+      "anchor_index": 47,
+      "anchor_time": 17.63,
+      "words": "the story of another birth",
+      "names": "",
+      "emphasis": false,
+      "word_first": 43,
+      "word_last": 47,
+      "text": "the story of another birth"
+     },
+     {
+      "id": "w1.e11",
+      "kind": "picture",
+      "shows": "w1.n5",
+      "role": "",
+      "sentence": 3,
+      "anchor": "John",
+      "nth": 1,
+      "anchor_index": 63,
+      "anchor_time": 22.69,
+      "subject": "",
+      "drawing": "",
+      "reuse": "",
+      "size": "medium",
+      "group": "",
+      "puff": false,
+      "variant": 0
+     },
+     {
+      "id": "w1.e12",
+      "kind": "label",
+      "shows": "w1.n5",
+      "role": "",
+      "sentence": 3,
+      "anchor": "Baptist",
+      "nth": 1,
+      "anchor_index": 65,
+      "anchor_time": 23.27,
+      "words": "John the Baptist",
+      "names": "w1.e11",
+      "emphasis": false,
+      "word_first": 63,
+      "word_last": 65,
+      "text": "John the Baptist"
+     },
+     {
+      "id": "w1.e13",
+      "kind": "label",
+      "shows": "w1.n6",
+      "role": "",
+      "sentence": 4,
+      "anchor": "verse",
+      "nth": 1,
+      "anchor_index": 73,
+      "anchor_time": 25.91,
+      "words": "first verse of Luke 1",
+      "names": "",
+      "emphasis": false,
+      "word_first": 72,
+      "word_last": 76,
+      "text": "first verse of Luke 1"
+     },
+     {
+      "id": "w1.e14",
+      "kind": "picture",
+      "shows": "aesthetic",
+      "role": "",
+      "sentence": 5,
+      "anchor": "hand",
+      "nth": 1,
+      "anchor_index": 87,
+      "anchor_time": 30.81,
+      "subject": "",
+      "drawing": "",
+      "reuse": "",
+      "size": "small",
+      "group": "",
+      "puff": false,
+      "variant": 0
+     }
+    ],
+    "readings": [
+     [
+      27.93,
+      39.09
+     ]
+    ],
+    "last_reading_end": 39.09,
+    "band_top": 728,
+    "dropped": [
+     [
+      "w1.e3",
+      "the struck element is not something he denies (named just after his negation word)"
+     ],
+     [
+      "w1.e7",
+      "its end w1.e4 was dropped or is not on this board"
+     ]
+    ]
+   },
+   {
+    "id": "w1.b2",
+    "window": "w1",
+    "first": 7,
+    "last": 13,
+    "word_first": 107,
+    "word_last": 243,
+    "start": 38.93,
+    "end": 90.49,
+    "entities": [
+     {
+      "id": "w1.n7",
+      "sentence": 7,
+      "words": "Luke's gospel",
+      "kind": "object",
+      "word_first": 124,
+      "word_last": 125
+     },
+     {
+      "id": "w1.n8",
+      "sentence": 8,
+      "words": "the first Christians",
+      "kind": "group",
+      "word_first": 137,
+      "word_last": 139
+     },
+     {
+      "id": "w1.n9",
+      "sentence": 10,
+      "words": "Luke",
+      "kind": "person",
+      "word_first": 161,
+      "word_last": 161
+     },
+     {
+      "id": "w1.n10",
+      "sentence": 10,
+      "words": "pen in hand and pad",
+      "kind": "object",
+      "word_first": 167,
+      "word_last": 171
+     },
+     {
+      "id": "w1.n11",
+      "sentence": 11,
+      "words": "a good historian",
+      "kind": "person",
+      "word_first": 185,
+      "word_last": 187
+     },
+     {
+      "id": "w1.n12",
+      "sentence": 12,
+      "words": "these people",
+      "kind": "group",
+      "word_first": 217,
+      "word_last": 218
+     },
+     {
+      "id": "w1.n13",
+      "sentence": 13,
+      "words": "all the events",
+      "kind": "object",
+      "word_first": 231,
+      "word_last": 233
+     }
+    ],
+    "claims": [
+     {
+      "id": "w1.c7",
+      "sentence": 7,
+      "words": "in Luke's gospel we have a statement of things that were widely reported among the first Christians",
+      "gist": "",
+      "kind": "state",
+      "main": true,
+      "word_first": 123,
+      "word_last": 139
+     },
+     {
+      "id": "w1.c8",
+      "sentence": 9,
+      "words": "Many have taken in hand, he said, to set forth in order a declaration",
+      "gist": "",
+      "kind": "scripture",
+      "main": false,
+      "word_first": 140,
+      "word_last": 153
+     },
+     {
+      "id": "w1.c9",
+      "sentence": 10,
+      "words": "Luke then has taken in hand, pen in hand and pad",
+      "gist": "",
+      "kind": "event",
+      "main": true,
+      "word_first": 161,
+      "word_last": 171
+     },
+     {
+      "id": "w1.c10",
+      "sentence": 11,
+      "words": "a good historian, put the whole thing together for us",
+      "gist": "",
+      "kind": "event",
+      "main": true,
+      "word_first": 185,
+      "word_last": 194
+     },
+     {
+      "id": "w1.c11",
+      "sentence": 12,
+      "words": "Luke's gospel will give us a good rundown of the things that were believed among these people",
+      "gist": "",
+      "kind": "state",
+      "main": false,
+      "word_first": 202,
+      "word_last": 218
+     },
+     {
+      "id": "w1.c12",
+      "sentence": 13,
+      "words": "while he was not an eyewitness of all the events",
+      "gist": "",
+      "kind": "state",
+      "main": false,
+      "word_first": 224,
+      "word_last": 233
+     },
+     {
+      "id": "w1.c13",
+      "sentence": 13,
+      "words": "he had systematically collected them",
+      "gist": "",
+      "kind": "event",
+      "main": true,
+      "word_first": 234,
+      "word_last": 238
+     },
+     {
+      "id": "w1.c14",
+      "sentence": 13,
+      "words": "and set them in order",
+      "gist": "",
+      "kind": "event",
+      "main": true,
+      "word_first": 239,
+      "word_last": 243
+     }
+    ],
+    "relations": [
+     {
+      "id": "w1.r3",
+      "type": "source",
+      "source": "w1.n13",
+      "target": "w1.n9",
+      "stated": true,
+      "sentence": 13,
+      "words": "he had systematically collected them and set them in order",
+      "word_first": 234,
+      "word_last": 243,
+      "state": "checked"
+     },
+     {
+      "id": "w1.r4",
+      "type": "sequence",
+      "source": "w1.c13",
+      "target": "w1.c14",
+      "stated": true,
+      "sentence": 13,
+      "words": "collected them and set them in order",
+      "word_first": 237,
+      "word_last": 243,
+      "state": "checked"
+     },
+     {
+      "id": "w1.r5",
+      "type": "contrast",
+      "source": "w1.c12",
+      "target": "w1.c13",
+      "stated": true,
+      "sentence": 13,
+      "words": "while he was not an eyewitness of all the events, he had systematically collected them",
+      "word_first": 224,
+      "word_last": 238,
+      "state": "checked"
+     },
+     {
+      "id": "w1.r6",
+      "type": "cause",
+      "source": "w1.c10",
+      "target": "w1.c11",
+      "stated": true,
+      "sentence": 12,
+      "words": "So we can then safely consider that Luke's gospel will give us",
+      "word_first": 195,
+      "word_last": 206,
+      "state": "checked"
+     }
+    ],
+    "patterns": [
+     {
+      "type": "contrast",
+      "members": [
+       "w1.c12",
+       "w1.c13"
+      ],
+      "relations": [
+       "w1.r5"
+      ]
+     }
+    ],
+    "elements": [
+     {
+      "id": "w1.e15",
+      "kind": "picture",
+      "shows": "w1.n7",
+      "role": "",
+      "sentence": 7,
+      "anchor": "gospel",
+      "nth": 1,
+      "anchor_index": 125,
+      "anchor_time": 44.71,
+      "subject": "",
+      "drawing": "",
+      "reuse": "",
+      "size": "medium",
+      "group": "",
+      "puff": false,
+      "variant": 0
+     },
+     {
+      "id": "w1.e16",
+      "kind": "label",
+      "shows": "w1.c7",
+      "role": "",
+      "sentence": 8,
+      "anchor": "reported",
+      "nth": 1,
+      "anchor_index": 135,
+      "anchor_time": 48.33,
+      "words": "reported among the first Christians",
+      "names": "",
+      "emphasis": false,
+      "word_first": 135,
+      "word_last": 139,
+      "text": "reported among the first Christians"
+     },
+     {
+      "id": "w1.e17",
+      "kind": "picture",
+      "shows": "w1.n8",
+      "role": "",
+      "sentence": 8,
+      "anchor": "Christians",
+      "nth": 1,
+      "anchor_index": 139,
+      "anchor_time": 50.83,
+      "subject": "",
+      "drawing": "",
+      "reuse": "",
+      "size": "medium",
+      "group": "",
+      "puff": false,
+      "variant": 0
+     },
+     {
+      "id": "w1.e18",
+      "kind": "picture",
+      "shows": "w1.n9",
+      "role": "",
+      "sentence": 10,
+      "anchor": "Luke",
+      "nth": 1,
+      "anchor_index": 161,
+      "anchor_time": 60.81,
+      "subject": "",
+      "drawing": "",
+      "reuse": "",
+      "size": "medium",
+      "group": "",
+      "puff": false,
+      "variant": 0
+     },
+     {
+      "id": "w1.e19",
+      "kind": "picture",
+      "shows": "w1.n10",
+      "role": "",
+      "sentence": 10,
+      "anchor": "pad",
+      "nth": 1,
+      "anchor_index": 171,
+      "anchor_time": 64.61,
+      "subject": "",
+      "drawing": "",
+      "reuse": "",
+      "size": "small",
+      "group": "",
+      "puff": false,
+      "variant": 0
+     },
+     {
+      "id": "w1.e20",
+      "kind": "picture",
+      "shows": "aesthetic",
+      "role": "",
+      "sentence": 10,
+      "anchor": "tools",
+      "nth": 1,
+      "anchor_index": 179,
+      "anchor_time": 66.73,
+      "subject": "",
+      "drawing": "",
+      "reuse": "",
+      "size": "small",
+      "group": "",
+      "puff": false,
+      "variant": 0
+     },
+     {
+      "id": "w1.e21",
+      "kind": "label",
+      "shows": "w1.n11",
+      "role": "",
+      "sentence": 11,
+      "anchor": "historian",
+      "nth": 1,
+      "anchor_index": 187,
+      "anchor_time": 69.83,
+      "words": "a good historian",
+      "names": "w1.e18",
+      "emphasis": false,
+      "word_first": 185,
+      "word_last": 187,
+      "text": "a good historian"
+     },
+     {
+      "id": "w1.e22",
+      "kind": "label",
+      "shows": "w1.c10",
+      "role": "",
+      "sentence": 11,
+      "anchor": "together",
+      "nth": 1,
+      "anchor_index": 192,
+      "anchor_time": 71.73,
+      "words": "put the whole thing together",
+      "names": "",
+      "emphasis": false,
+      "word_first": 188,
+      "word_last": 192,
+      "text": "put the whole thing together"
+     },
+     {
+      "id": "w1.e23",
+      "kind": "label",
+      "shows": "w1.c11",
+      "role": "",
+      "sentence": 12,
+      "anchor": "rundown",
+      "nth": 1,
+      "anchor_index": 209,
+      "anchor_time": 78.33,
+      "words": "a good rundown",
+      "names": "",
+      "emphasis": false,
+      "word_first": 207,
+      "word_last": 209,
+      "text": "a good rundown"
+     },
+     {
+      "id": "w1.e24",
+      "kind": "arrow",
+      "shows": "w1.r6",
+      "role": "",
+      "sentence": 12,
+      "anchor": "believed",
+      "nth": 1,
+      "anchor_index": 215,
+      "anchor_time": 79.73,
+      "source": "w1.e22",
+      "target": "w1.e23"
+     },
+     {
+      "id": "w1.e25",
+      "kind": "label",
+      "shows": "w1.c12",
+      "role": "side_a",
+      "sentence": 13,
+      "anchor": "eyewitness",
+      "nth": 1,
+      "anchor_index": 229,
+      "anchor_time": 85.23,
+      "words": "not an eyewitness",
+      "names": "",
+      "emphasis": false,
+      "word_first": 227,
+      "word_last": 229,
+      "text": "not an eyewitness"
+     },
+     {
+      "id": "w1.e26",
+      "kind": "picture",
+      "shows": "w1.c13",
+      "role": "side_b",
+      "sentence": 13,
+      "anchor": "collected",
+      "nth": 1,
+      "anchor_index": 237,
+      "anchor_time": 88.11,
+      "subject": "",
+      "drawing": "",
+      "reuse": "",
+      "size": "medium",
+      "group": "",
+      "puff": false,
+      "variant": 0
+     },
+     {
+      "id": "w1.e27",
+      "kind": "label",
+      "shows": "w1.c14",
+      "role": "",
+      "sentence": 13,
+      "anchor": "order",
+      "nth": 1,
+      "anchor_index": 243,
+      "anchor_time": 90.21,
+      "words": "set them in order",
+      "names": "",
+      "emphasis": true,
+      "word_first": 240,
+      "word_last": 243,
+      "text": "set them in order"
+     }
+    ],
+    "readings": [
+     [
+      51.87,
+      60.230000000000004
+     ]
+    ],
+    "last_reading_end": 60.230000000000004,
+    "band_top": 728,
+    "dropped": []
+   },
+   {
+    "id": "w1.b3",
+    "window": "w1",
+    "first": 14,
+    "last": 19,
+    "word_first": 244,
+    "word_last": 320,
+    "start": 91.17,
+    "end": 119.73,
+    "entities": [
+     {
+      "id": "w1.n14",
+      "sentence": 16,
+      "words": "eyewitnesses",
+      "kind": "group",
+      "word_first": 282,
+      "word_last": 282
+     },
+     {
+      "id": "w1.n15",
+      "sentence": 14,
+      "words": "Luke",
+      "kind": "person",
+      "word_first": 254,
+      "word_last": 254
+     },
+     {
+      "id": "w1.n16",
+      "sentence": 17,
+      "words": "120 disciples",
+      "kind": "group",
+      "word_first": 287,
+      "word_last": 288
+     },
+     {
+      "id": "w1.n17",
+      "sentence": 17,
+      "words": "that day of Pentecost",
+      "kind": "time",
+      "word_first": 291,
+      "word_last": 294
+     },
+     {
+      "id": "w1.n18",
+      "sentence": 18,
+      "words": "a good set of records",
+      "kind": "object",
+      "word_first": 307,
+      "word_last": 311
+     }
+    ],
+    "claims": [
+     {
+      "id": "w1.c15",
+      "sentence": 15,
+      "words": "which from the beginning were eyewitnesses and ministers of the word, delivered them to us",
+      "gist": "",
+      "kind": "scripture",
+      "main": false,
+      "word_first": 261,
+      "word_last": 275
+     },
+     {
+      "id": "w1.c16",
+      "sentence": 16,
+      "words": "So he got his works from eyewitnesses",
+      "gist": "",
+      "kind": "event",
+      "main": true,
+      "word_first": 276,
+      "word_last": 282
+     },
+     {
+      "id": "w1.c17",
+      "sentence": 17,
+      "words": "there were 120 disciples there on that day of Pentecost",
+      "gist": "",
+      "kind": "count",
+      "main": true,
+      "word_first": 285,
+      "word_last": 294
+     },
+     {
+      "id": "w1.c18",
+      "sentence": 17,
+      "words": "most of whom had seen everything, experienced everything",
+      "gist": "",
+      "kind": "state",
+      "main": true,
+      "word_first": 295,
+      "word_last": 302
+     },
+     {
+      "id": "w1.c19",
+      "sentence": 18,
+      "words": "he had a good set of records to work from",
+      "gist": "",
+      "kind": "state",
+      "main": true,
+      "word_first": 305,
+      "word_last": 314
+     }
+    ],
+    "relations": [
+     {
+      "id": "w1.r9",
+      "type": "source",
+      "source": "w1.n14",
+      "target": "w1.n15",
+      "stated": true,
+      "sentence": 16,
+      "words": "he got his works from eyewitnesses",
+      "word_first": 277,
+      "word_last": 282,
+      "state": "checked"
+     },
+     {
+      "id": "w1.r10",
+      "type": "time",
+      "source": "w1.n16",
+      "target": "w1.n17",
+      "stated": true,
+      "sentence": 17,
+      "words": "120 disciples there on that day of Pentecost",
+      "word_first": 287,
+      "word_last": 294,
+      "state": "checked"
+     },
+     {
+      "id": "w1.r11",
+      "type": "cause",
+      "source": "w1.c18",
+      "target": "w1.c19",
+      "stated": true,
+      "sentence": 18,
+      "words": "And so he had a good set of records",
+      "word_first": 303,
+      "word_last": 311,
+      "state": "checked"
+     }
+    ],
+    "patterns": [
+     {
+      "type": "source_flow",
+      "members": [
+       "w1.n14",
+       "w1.n15"
+      ],
+      "relations": [
+       "w1.r9"
+      ]
+     }
+    ],
+    "elements": [
+     {
+      "id": "w1.e28",
+      "kind": "picture",
+      "shows": "w1.n15",
+      "role": "to",
+      "sentence": 14,
+      "anchor": "Luke",
+      "nth": 1,
+      "anchor_index": 254,
+      "anchor_time": 93.33,
+      "subject": "",
+      "drawing": "",
+      "reuse": "",
+      "size": "medium",
+      "group": "",
+      "puff": false,
+      "variant": 0
+     },
+     {
+      "id": "w1.e29",
+      "kind": "label",
+      "shows": "w1.c16",
+      "role": "",
+      "sentence": 16,
+      "anchor": "works",
+      "nth": 1,
+      "anchor_index": 280,
+      "anchor_time": 103.97,
+      "words": "got his works from eyewitnesses",
+      "names": "",
+      "emphasis": true,
+      "word_first": 278,
+      "word_last": 282,
+      "text": "got his works from eyewitnesses"
+     },
+     {
+      "id": "w1.e30",
+      "kind": "picture",
+      "shows": "w1.n14",
+      "role": "from",
+      "sentence": 16,
+      "anchor": "eyewitnesses",
+      "nth": 1,
+      "anchor_index": 282,
+      "anchor_time": 105.19,
+      "subject": "",
+      "drawing": "",
+      "reuse": "",
+      "size": "medium",
+      "group": "",
+      "puff": false,
+      "variant": 0
+     },
+     {
+      "id": "w1.e32",
+      "kind": "label",
+      "shows": "w1.n16",
+      "role": "",
+      "sentence": 17,
+      "anchor": "120",
+      "nth": 1,
+      "anchor_index": 287,
+      "anchor_time": 108.11,
+      "words": "120 disciples",
+      "names": "",
+      "emphasis": false,
+      "word_first": 287,
+      "word_last": 288,
+      "text": "120 disciples"
+     },
+     {
+      "id": "w1.e33",
+      "kind": "picture",
+      "shows": "w1.n16",
+      "role": "",
+      "sentence": 17,
+      "anchor": "disciples",
+      "nth": 1,
+      "anchor_index": 288,
+      "anchor_time": 108.65,
+      "subject": "",
+      "drawing": "",
+      "reuse": "",
+      "size": "large",
+      "group": "",
+      "puff": false,
+      "variant": 0
+     },
+     {
+      "id": "w1.e34",
+      "kind": "picture",
+      "shows": "aesthetic",
+      "role": "",
+      "sentence": 17,
+      "anchor": "Pentecost",
+      "nth": 1,
+      "anchor_index": 294,
+      "anchor_time": 110.11,
+      "subject": "",
+      "drawing": "",
+      "reuse": "",
+      "size": "small",
+      "group": "",
+      "puff": false,
+      "variant": 0
+     },
+     {
+      "id": "w1.e36",
+      "kind": "label",
+      "shows": "w1.c18",
+      "role": "",
+      "sentence": 17,
+      "anchor": "experienced",
+      "nth": 1,
+      "anchor_index": 301,
+      "anchor_time": 112.67,
+      "words": "seen everything, experienced everything",
+      "names": "",
+      "emphasis": false,
+      "word_first": 299,
+      "word_last": 302,
+      "text": "seen everything experienced everything"
+     },
+     {
+      "id": "w1.e37",
+      "kind": "picture",
+      "shows": "w1.c19",
+      "role": "",
+      "sentence": 18,
+      "anchor": "records",
+      "nth": 1,
+      "anchor_index": 311,
+      "anchor_time": 115.97,
+      "subject": "",
+      "drawing": "",
+      "reuse": "",
+      "size": "medium",
+      "group": "",
+      "puff": true,
+      "variant": 0
+     },
+     {
+      "id": "w1.e38",
+      "kind": "arrow",
+      "shows": "w1.r11",
+      "role": "",
+      "sentence": 18,
+      "anchor": "work",
+      "nth": 1,
+      "anchor_index": 313,
+      "anchor_time": 116.75,
+      "source": "w1.e36",
+      "target": "w1.e37"
+     }
+    ],
+    "readings": [
+     [
+      94.39,
+      102.53
+     ],
+     [
+      118.00999999999999,
+      120.33
+     ]
+    ],
+    "last_reading_end": 120.33,
+    "band_top": 789,
+    "dropped": [
+     [
+      "w1.e31",
+      "it lands on the same word (\"eyewitnesses.\") as w1.e30"
+     ],
+     [
+      "w1.e35",
+      "it lands on the same word (\"Pentecost,\") as w1.e34"
+     ]
+    ]
+   }
+  ],
+  "readings": [
+   {
+    "first": 5,
+    "last": 6,
+    "reference": "Luke 1:1",
+    "version": "AKJV",
+    "text": "For as much as many have taken in hand to set forth in order a declaration of those things which are most surely believed among us,",
+    "start": 27.93,
+    "end": 39.09
+   },
+   {
+    "first": 9,
+    "last": 9,
+    "reference": "Luke 1:1",
+    "version": "AKJV",
+    "text": "Many have taken in hand to set forth in order a declaration of those things which are most surely believed.",
+    "start": 51.87,
+    "end": 60.230000000000004
+   },
+   {
+    "first": 15,
+    "last": 15,
+    "reference": "Luke 1:2",
+    "version": "AKJV",
+    "text": "Even as they delivered them to us, which from the beginning were eyewitnesses, and ministers of the word;",
+    "start": 94.39,
+    "end": 102.53
+   },
+   {
+    "first": 19,
+    "last": 19,
+    "reference": "Luke 1:3",
+    "version": "AKJV",
+    "text": "It seemed good to me also",
+    "start": 118.00999999999999,
+    "end": 120.33
+   }
+  ],
+  "sentences": [
+   {
+    "id": 0,
+    "first": 0,
+    "last": 27,
+    "s": 0.11,
+    "e": 8.59
+   },
+   {
+    "id": 1,
+    "first": 28,
+    "last": 37,
+    "s": 8.59,
+    "e": 14.27
+   },
+   {
+    "id": 2,
+    "first": 38,
+    "last": 59,
+    "s": 15.37,
+    "e": 21.19
+   },
+   {
+    "id": 3,
+    "first": 60,
+    "last": 65,
+    "s": 21.89,
+    "e": 23.43
+   },
+   {
+    "id": 4,
+    "first": 66,
+    "last": 76,
+    "s": 24.37,
+    "e": 27.25
+   },
+   {
+    "id": 5,
+    "first": 77,
+    "last": 104,
+    "s": 28.13,
+    "e": 37.61
+   },
+   {
+    "id": 6,
+    "first": 105,
+    "last": 106,
+    "s": 37.61,
+    "e": 38.49
+   },
+   {
+    "id": 7,
+    "first": 107,
+    "last": 134,
+    "s": 38.93,
+    "e": 48.33
+   },
+   {
+    "id": 8,
+    "first": 135,
+    "last": 139,
+    "s": 48.33,
+    "e": 51.39
+   },
+   {
+    "id": 9,
+    "first": 140,
+    "last": 159,
+    "s": 52.07,
+    "e": 59.63
+   },
+   {
+    "id": 10,
+    "first": 160,
+    "last": 181,
+    "s": 60.81,
+    "e": 67.65
+   },
+   {
+    "id": 11,
+    "first": 182,
+    "last": 194,
+    "s": 68.51,
+    "e": 72.59
+   },
+   {
+    "id": 12,
+    "first": 195,
+    "last": 218,
+    "s": 72.93,
+    "e": 80.95
+   },
+   {
+    "id": 13,
+    "first": 219,
+    "last": 243,
+    "s": 81.85,
+    "e": 90.49
+   },
+   {
+    "id": 14,
+    "first": 244,
+    "last": 254,
+    "s": 91.17,
+    "e": 93.61
+   },
+   {
+    "id": 15,
+    "first": 255,
+    "last": 275,
+    "s": 94.59,
+    "e": 101.93
+   },
+   {
+    "id": 16,
+    "first": 276,
+    "last": 282,
+    "s": 102.75,
+    "e": 106.89
+   },
+   {
+    "id": 17,
+    "first": 283,
+    "last": 302,
+    "s": 107.47,
+    "e": 113.55
+   },
+   {
+    "id": 18,
+    "first": 303,
+    "last": 314,
+    "s": 114.39,
+    "e": 117.27
+   },
+   {
+    "id": 19,
+    "first": 315,
+    "last": 320,
+    "s": 118.21,
+    "e": 119.73
+   }
+  ],
+  "windows": [],
+  "inputs": {},
+  "notes": [],
+  "dropped": [
+   [
+    "w1.e4",
+    "not found among his own words in the transcript"
+   ]
+  ],
+  "schema": "board-plan/1"
+ },
+ "pictures": {
+  "w1.e1": [
+   836,
+   492,
+   18,
+   18,
+   818,
+   474
+  ],
+  "w1.e2": [
+   681,
+   479,
+   18,
+   18,
+   663,
+   461
+  ],
+  "w1.e5": [
+   559,
+   730,
+   18,
+   18,
+   541,
+   711
+  ],
+  "w1.e6": [
+   585,
+   607,
+   18,
+   18,
+   567,
+   589
+  ],
+  "w1.e9": [
+   580,
+   382,
+   18,
+   18,
+   561,
+   363
+  ],
+  "w1.e11": [
+   407,
+   619,
+   18,
+   18,
+   389,
+   601
+  ],
+  "w1.e14": [
+   294,
+   495,
+   18,
+   18,
+   276,
+   475
+  ],
+  "w1.e15": [
+   580,
+   382,
+   18,
+   18,
+   561,
+   363
+  ],
+  "w1.e17": [
+   836,
+   492,
+   18,
+   18,
+   818,
+   474
+  ],
+  "w1.e18": [
+   559,
+   730,
+   18,
+   18,
+   541,
+   711
+  ],
+  "w1.e19": [
+   617,
+   494,
+   18,
+   18,
+   599,
+   470
+  ],
+  "w1.e20": [
+   555,
+   537,
+   18,
+   19,
+   537,
+   519
+  ],
+  "w1.e26": [
+   538,
+   499,
+   18,
+   18,
+   520,
+   479
+  ],
+  "w1.e28": [
+   559,
+   730,
+   18,
+   18,
+   541,
+   711
+  ],
+  "w1.e30": [
+   632,
+   773,
+   18,
+   18,
+   614,
+   755
+  ],
+  "w1.e33": [
+   857,
+   598,
+   18,
+   18,
+   839,
+   580
+  ],
+  "w1.e34": [
+   514,
+   646,
+   18,
+   18,
+   496,
+   620
+  ],
+  "w1.e37": [
+   686,
+   502,
+   18,
+   18,
+   667,
+   479
+  ]
+ }
+}
