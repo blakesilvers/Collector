@@ -1,0 +1,53 @@
+{
+ "title": "Luke's careful record",
+ "chapters": [],
+ "boards": [
+  {
+   "first": 48,
+   "last": 53,
+   "entities": [
+    {"id": "n1", "sentence": 49, "words": "Luke", "kind": "person"},
+    {"id": "n2", "sentence": 51, "words": "eyewitnesses", "kind": "group"},
+    {"id": "n3", "sentence": 52, "words": "120 disciples", "kind": "group"},
+    {"id": "n4", "sentence": 53, "words": "records", "kind": "object"}
+   ],
+   "claims": [
+    {"id": "c1", "sentence": 48, "words": "while he was not an eyewitness of all the events", "gist": "Luke did not see all the events himself", "kind": "negation", "main": true},
+    {"id": "c2", "sentence": 48, "words": "he had systematically collected them", "gist": "Luke collected the accounts", "kind": "event", "main": true},
+    {"id": "c3", "sentence": 48, "words": "set them in order", "gist": "Luke put them in order", "kind": "event", "main": true},
+    {"id": "c4", "sentence": 50, "words": "which from the beginning were eyewitnesses and ministers of the word", "gist": "eyewitnesses from the beginning handed the accounts on", "kind": "scripture", "main": true},
+    {"id": "c5", "sentence": 51, "words": "So, he got his works from eyewitnesses", "gist": "Luke's sources were eyewitnesses", "kind": "event", "main": true},
+    {"id": "c6", "sentence": 52, "words": "there were 120 disciples there on that day of Pentecost, most of whom had seen everything", "gist": "120 disciples had seen it all", "kind": "count", "main": true},
+    {"id": "c7", "sentence": 53, "words": "he had a good set of records to work from", "gist": "Luke had good records", "kind": "state", "main": true}
+   ],
+   "relations": [
+    {"id": "r1", "type": "source", "source": "n2", "target": "n1", "stated": true, "sentence": 51, "words": "he got his works from eyewitnesses"},
+    {"id": "r2", "type": "sequence", "source": "c2", "target": "c3", "stated": true, "sentence": 48, "words": "collected them and set them in order"},
+    {"id": "r3", "type": "part_of", "source": "n2", "target": "n3", "stated": false, "sentence": 52, "words": "most of whom had seen everything"},
+    {"id": "r4", "type": "cause", "source": "n3", "target": "n4", "stated": false, "sentence": 53, "words": "And so, he had a good set of records"}
+   ],
+   "patterns": [
+    {"type": "source_flow", "members": ["n2", "n1"], "relations": ["r1"]},
+    {"type": "list", "members": ["c2", "c3"], "relations": []}
+   ],
+   "elements": [
+    {"id": "e1", "kind": "picture", "shows": "c1", "role": "to", "sentence": 48, "anchor": "he", "nth": 2, "subject": "standing man holding a rolled scroll", "drawing": "A simple standing man in a plain robe, full figure, holding a rolled scroll at his side, on plain white.", "size": "large"},
+    {"id": "e2", "kind": "picture", "shows": "c2", "role": "item", "sentence": 48, "anchor": "systematically", "subject": "rolled scroll tied with cord", "drawing": "A single rolled scroll tied with a cord, lying on its side.", "size": "small", "group": "scrolls"},
+    {"id": "e3", "kind": "picture", "shows": "c2", "role": "item", "sentence": 48, "anchor": "collected", "subject": "rolled scroll tied with cord", "drawing": "A single rolled scroll tied with a cord, lying on its side.", "size": "small", "group": "scrolls"},
+    {"id": "e4", "kind": "picture", "shows": "c3", "role": "item", "sentence": 48, "anchor": "set", "subject": "rolled scroll tied with cord", "drawing": "A single rolled scroll tied with a cord, lying on its side.", "size": "small", "group": "scrolls", "puff": true},
+    {"id": "e5", "kind": "label", "shows": "c3", "sentence": 48, "anchor": "in", "words": "in order"},
+    {"id": "e6", "kind": "bracket", "shows": "r2", "sentence": 48, "anchor": "order", "spans": ["e2", "e3", "e4"]},
+    {"id": "e7", "kind": "label", "shows": "n1", "sentence": 49, "anchor": "Luke", "words": "Luke", "names": "e1"},
+    {"id": "e8", "kind": "picture", "shows": "c4", "role": "from", "sentence": 50, "anchor": "eyewitnesses", "subject": "four people standing side by side", "drawing": "Four simple generic figures in plain robes standing side by side, full figures, on plain white.", "size": "medium"},
+    {"id": "e9", "kind": "arrow", "shows": "r1", "sentence": 50, "anchor": "delivered", "source": "e8", "target": "e1"},
+    {"id": "e10", "kind": "label", "shows": "c5", "sentence": 51, "anchor": "eyewitnesses", "words": "eyewitnesses", "names": "e8"},
+    {"id": "e11", "kind": "label", "shows": "c6", "sentence": 52, "anchor": "120", "words": "120", "names": "e12", "emphasis": true},
+    {"id": "e12", "kind": "picture", "shows": "c6", "sentence": 52, "anchor": "disciples", "subject": "crowd of people standing together", "drawing": "A crowd of simple generic figures in plain robes standing close together, on plain white.", "size": "medium"},
+    {"id": "e13", "kind": "brace", "shows": "r3", "sentence": 52, "anchor": "seen", "spans": ["e8", "e12"]},
+    {"id": "e14", "kind": "arrow", "shows": "r4", "sentence": 53, "anchor": "so", "source": "e12", "target": "e15"},
+    {"id": "e15", "kind": "picture", "shows": "c7", "sentence": 53, "anchor": "records", "subject": "low table with a pile of rolled scrolls", "drawing": "A low wooden table with a neat pile of rolled scrolls on it, on plain white.", "size": "medium"},
+    {"id": "e16", "kind": "label", "shows": "n4", "sentence": 53, "anchor": "records", "words": "records", "names": "e15"}
+   ]
+  }
+ ]
+}
