@@ -289,6 +289,31 @@ with `b-`), strike a wrong picture with `library strike <key>` (it is drawn agai
 and asked first), and rebuild the picture page with `library review`. Then run the same command
 again: nothing is paid for, and the video is named `<stem>_board.mp4`.
 
+Drawing a picture again. If a picture is wrong, mark it to be drawn again. The key is the short code
+under the picture on the library's `review.html`. You can say what it should look like instead; the
+drawing model is then told your words, not the plan's. Mark one picture per command:
+
+```
+python -m sermon_visuals library redraw a197aecd --drawing "a hinged wooden wax tablet with a plain reed stylus lying across it"
+```
+
+Marking costs nothing. Then run the same studio command as before. It draws only the marked
+pictures (pictures marked together share one request), shows the price and asks first:
+
+```
+python -m sermon_visuals studio about_christmas --start 3 --minutes 2 --board
+```
+
+The old picture is kept. To bring it back:
+
+```
+python -m sermon_visuals library restore a197aecd
+```
+
+A picture drawn again starts as not yet reviewed, so approve it when it looks right. Every picture
+request also tells the drawing model to keep to things of Bible times (no tablet computers, modern
+pens, clocks or glasses); this does not change or redraw pictures already in the library.
+
 ## Review before publishing
 
 The review page flags, per program:

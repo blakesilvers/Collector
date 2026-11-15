@@ -175,9 +175,26 @@ def _describe(subject: str, drawing: str, parts: bool) -> str:
     return text
 
 
+# Said in every item request after the content guard. It is deliberately NOT part of the style key or the item
+# key (both are hashes of what was drawn, not of how it was asked for), so adding or rewording it never makes the
+# items already in a library look new: they stay where they are and are not drawn (or paid for) again.
+ITEM_GUARD = (
+    "Every object belongs to the world of the first-century Mediterranean, the time of the New Testament; nothing "
+    "modern. No tablet computers, phones, screens, buttons or bezels; no ballpoint, fountain or clip pens and no "
+    "metal pen nibs; no printed books with spines; no eyeglasses; no clocks. A writing tablet is a hinged pair of "
+    "plain wooden boards with a recessed wax surface in a plain wooden frame, with no buttons, dots or bezels. A pen "
+    "is a plain cut reed or a pointed stylus. A lamp is a small clay oil lamp."
+)
+
+
+def _item_guard(guard: str) -> str:
+    return f"{guard.strip()} {ITEM_GUARD}".strip()
+
+
 def sheet_prompt(style_text: str, guard: str, items: Sequence[tuple[str, str, bool]]) -> str:
-    """One request for several items: (subject, drawing, multi-part) each, in reading order. The content guard is in
-    every prompt; the scene stays last after "SCENE:" (assets.image_prompt), where the free draft provider reads it."""
+    """One request for several items: (subject, drawing, multi-part) each, in reading order. The content guard and
+    ITEM_GUARD are in every prompt; the scene stays last after "SCENE:" (assets.image_prompt), where the free draft
+    provider reads it."""
     n = len(items)
     rows, cols = grid_for(n)
     names = cell_names(rows, cols)
@@ -192,12 +209,12 @@ def sheet_prompt(style_text: str, guard: str, items: Sequence[tuple[str, str, bo
             cells.append(f"{name} cell: {_describe(s, d, p)}.")
         else:
             cells.append(f"{name} cell: leave it empty.")
-    return image_prompt(style_text, head + " " + " ".join(cells), guard)
+    return image_prompt(style_text, head + " " + " ".join(cells), _item_guard(guard))
 
 
 def single_prompt(style_text: str, guard: str, subject: str, drawing: str, parts: bool) -> str:
     return image_prompt(style_text, "One drawing only, centred, with wide white margins all round: "
-                        f"{_describe(subject, drawing, parts)}.", guard)
+                        f"{_describe(subject, drawing, parts)}.", _item_guard(guard))
 
 
 # ---------- connected ink (numpy only) ----------
@@ -457,7 +474,10 @@ class LibraryItem:
     sheet_box: tuple[int, int, int, int] | None = None
     check: dict = field(default_factory=dict)   # picture check: reasons, halo, grey_wash, off_palette
     made: str = ""
-    struck_files: list[str] = field(default_factory=list)
+    struck_files: list[str] = field(default_factory=list)   # every earlier picture of this item, never deleted
+    drawn_as: str = ""                          # the corrected description this picture was drawn from, if any
+    redraw_as: str = ""                         # a corrected description waiting for the next drawing (`library redraw`)
+    history: list[dict] = field(default_factory=list)       # the records of the earlier pictures, oldest first
 
     @property
     def name(self) -> str:
@@ -470,6 +490,14 @@ class LibraryItem:
             if isinstance(known.get(k), list):
                 known[k] = tuple(known[k])
         return cls(**known)
+
+
+def _record(it: LibraryItem) -> dict:
+    """An item's record for its history: everything but its own history and file list."""
+    d = asdict(it)
+    d.pop("history", None)
+    d.pop("struck_files", None)
+    return d
 
 
 def _write_atomic(path: Path, data: bytes) -> None:
@@ -623,41 +651,60 @@ class Library:
     # --- changing it ---
     def add(self, subject: str, drawing: str, picture: Image.Image, *, source: str, sheet: str = "", cell: int = -1,
             sheet_box: tuple[int, int, int, int] | None = None, check: dict | None = None,
-            state: str = "new") -> LibraryItem:
-        """Store a cut-out. A struck item with the same key is replaced; its old picture is kept and listed."""
+            state: str = "new", drawn_as: str = "") -> LibraryItem:
+        """Store a cut-out. An item with the same key is replaced; its old picture file is kept (never overwritten),
+        listed in `struck_files`, and its record kept in `history`, so `restore` can bring it back. `drawn_as` is
+        the corrected description the picture was drawn from, when it was not the plan's own drawing text."""
         self._need_lock()
         if state not in STATES:
             raise ValueError(f"state must be one of {STATES}")
         key = item_key(subject, drawing, self.style_key)
         with self._mutex:
             old = self.items.get(key)
-            struck = list(old.struck_files) + ([old.file] if old and old.file else []) if old else []
-            fname = f"item_{key}.png" if not struck else f"item_{key}_{len(struck) + 1}.png"
+            history = (list(old.history) + [_record(old)]) if old and old.file else (list(old.history) if old else [])
+            struck = list(dict.fromkeys(list(old.struck_files) + ([old.file] if old.file else []))) if old else []
+            fname, n = f"item_{key}.png", 1
+            while (self.folder / fname).exists() or fname in struck:  # an earlier picture is never written over
+                n += 1
+                fname = f"item_{key}_{n}.png"
             buf = io.BytesIO()
             picture.convert("RGB").save(buf, "PNG")
             _write_atomic(self.folder / fname, buf.getvalue())
             it = LibraryItem(key=key, subject=subject.strip(), drawing=drawing.strip(), state=state, file=fname,
                              size=picture.size, ink_box=ink_box(picture), source=source, sheet=sheet, cell=cell,
                              sheet_box=tuple(int(v) for v in sheet_box) if sheet_box else None, check=check or {},
-                             made=datetime.now(timezone.utc).isoformat(timespec="seconds"), struck_files=struck)
+                             made=datetime.now(timezone.utc).isoformat(timespec="seconds"), struck_files=struck,
+                             drawn_as=(drawn_as or "").strip(), history=history)
             self.items[key] = it
-            _write_atomic(self.folder / f"item_{key}.json", json.dumps(asdict(it), indent=1).encode("utf-8"))
+            self._write_item(it)
             self.save()
             return it
 
-    def _set_state(self, keys: Iterable[str], state: str) -> list[str]:
+    def _write_item(self, it: LibraryItem) -> None:
+        _write_atomic(self.folder / f"item_{it.key}.json", json.dumps(asdict(it), indent=1).encode("utf-8"))
+
+    def resolve(self, k: str) -> LibraryItem:
+        """The item with key `k`, or the one item whose key starts with `k` (6+ characters). KeyError otherwise."""
+        it = self.items.get(k)
+        if it is None:
+            hits = [v for v in self.items.values() if len(k) >= 6 and v.key.startswith(k)]
+            if len(hits) != 1:
+                raise KeyError(f"no library item {k!r}" if not hits else f"{k!r} matches {len(hits)} items; give more of the key")
+            it = hits[0]
+        return it
+
+    def _set_state(self, keys: Iterable[str], state: str, redraw_as: str | None = None) -> list[str]:
         self._need_lock()
         changed = []
         with self._mutex:
-            for k in keys:
-                it = self.items.get(k)
-                if it is None:
-                    hits = [v for v in self.items.values() if len(k) >= 6 and v.key.startswith(k)]
-                    if len(hits) != 1:
-                        raise KeyError(f"no library item {k!r}" if not hits else f"{k!r} matches {len(hits)} items; give more of the key")
-                    it = hits[0]
+            found = [self.resolve(k) for k in keys]   # every key checked before anything is changed
+            for it in found:
                 it.state = state
-                _write_atomic(self.folder / f"item_{it.key}.json", json.dumps(asdict(it), indent=1).encode("utf-8"))
+                if state == "approved":
+                    it.redraw_as = ""                  # approved as it is: no correction is waiting any more
+                elif redraw_as is not None:
+                    it.redraw_as = redraw_as.strip()
+                self._write_item(it)
                 changed.append(it.key)
             self.save()
         return changed
@@ -669,6 +716,36 @@ class Library:
     def strike(self, keys: Iterable[str]) -> list[str]:
         """Mark items struck: never used or offered again; the next run that needs one redraws it (priced and asked)."""
         return self._set_state(keys, "struck")
+
+    def redraw(self, keys: Iterable[str], description: str | None = None) -> list[str]:
+        """Strike items so the next run that needs them draws them again (priced and asked first; items struck
+        together are drawn together on one sheet). `description`, if given, is what the image model is told
+        instead of the plan's subject and drawing text, for this item's next drawing and any later redraw; the
+        item keeps its key, so the plan still finds it. The old picture is kept (`restore` brings it back)."""
+        keys = list(keys)
+        if description is not None and description.strip() and len(keys) != 1:
+            raise ValueError("a corrected description is for one picture at a time")
+        return self._set_state(keys, "struck", (description or "").strip() or None)
+
+    def restore(self, key: str) -> LibraryItem:
+        """Undo the last redraw of an item: its previous picture comes back (state `new`, to be looked at again)
+        and the picture it replaces is kept in its place in the history, so restoring again swaps them back."""
+        self._need_lock()
+        with self._mutex:
+            it = self.resolve(key)
+            if not it.history:
+                raise ValueError(f"picture {it.key[:8]} ({it.subject}) has no earlier picture to bring back")
+            prev = LibraryItem.from_json(it.history[-1])
+            if not prev.file or not (self.folder / prev.file).exists():
+                raise ValueError(f"the earlier picture of {it.key[:8]} ({prev.file or 'no file'}) is not in the library folder")
+            history = list(it.history[:-1]) + [_record(it)]
+            struck = [f for f in it.struck_files if f != prev.file] + [it.file]
+            back = LibraryItem.from_json({**_record(prev), "state": "new", "redraw_as": "", "history": history,
+                                          "struck_files": struck})
+            self.items[it.key] = back
+            self._write_item(back)
+            self.save()
+            return back
 
     def save_sheet(self, data: bytes) -> str:
         """Keep a generated picture for audit; returns its path relative to the library."""
@@ -721,6 +798,12 @@ class _Want:
     parts: bool
     kind: str
     elements: list[str] = field(default_factory=list)
+    told: str = ""              # a corrected description (`library redraw --drawing`): told to the model instead
+
+    @property
+    def asked(self) -> tuple[str, str, bool]:
+        """(subject, drawing, multi-part) as the image model is told it."""
+        return (self.told, self.told, self.parts) if self.told else (self.subject, self.drawing, self.parts)
 
 
 @dataclass
@@ -761,9 +844,11 @@ def _needs(elements: Iterable[Any], library: Library, sheet_size: int) -> _Needs
             cached[eid] = hit
             continue
         explicit = _get(e, "parts", None)
+        old = library.get(key)   # struck (or unusable): drawn again, from its corrected description if it has one
+        told = (old.redraw_as or old.drawn_as) if old is not None else ""
         w = wants.setdefault(key, _Want(key, subject or drawing, drawing,
                                         explicit if isinstance(explicit, bool) else is_multi_part(subject or drawing),
-                                        kind_of(subject or drawing)))
+                                        kind_of(subject or drawing), told=told))
         w.elements.append(eid)
     order = list(wants.values())
     batches: list[list[_Want]] = []
@@ -933,7 +1018,7 @@ def _ensure(cfg: Config, elements: list, provider: ImageProvider, ledger: Ledger
         if q.halo:
             return "orange near the top of a head that could read as a halo"
         it = library.add(w.subject, w.drawing, cut.image, source=source, sheet=sheet_rel, cell=cut.index,
-                         sheet_box=cut.box, check=_check_record(q))
+                         sheet_box=cut.box, check=_check_record(q), drawn_as=w.told)
         with lock:
             made[w.key] = it
         return ""
@@ -943,7 +1028,7 @@ def _ensure(cfg: Config, elements: list, provider: ImageProvider, ledger: Ledger
         with lock:
             for w in batch:
                 attempts[w.key] += 1
-        prompt = sheet_prompt(style_text, guard, [(w.subject, w.drawing, w.parts) for w in batch])
+        prompt = sheet_prompt(style_text, guard, [w.asked for w in batch])
         try:
             data = paid(prompt, SHEET_ASPECT, True)
             img = Image.open(io.BytesIO(data))
@@ -974,7 +1059,7 @@ def _ensure(cfg: Config, elements: list, provider: ImageProvider, ledger: Ledger
             with lock:
                 attempts[w.key] += 1
             try:
-                data = paid(single_prompt(style_text, guard, w.subject, w.drawing, w.parts), SINGLE_ASPECT, False)
+                data = paid(single_prompt(style_text, guard, *w.asked), SINGLE_ASPECT, False)
                 img = Image.open(io.BytesIO(data))
                 img.load()
             except _OverAllowance:
@@ -1147,6 +1232,12 @@ def write_review_page(library: Library, out: Path | None = None, *, keys: Sequen
     cards = []
     for it in items:
         notes = "".join(f"<li>{html.escape(r)}</li>" for r in it.check.get("reasons", [])) or "<li>no picture-check notes</li>"
+        if it.drawn_as:
+            notes += f"<li>drawn from the corrected description: {html.escape(it.drawn_as)}</li>"
+        if it.redraw_as and it.state == "struck":
+            notes += f"<li>to be drawn again as: {html.escape(it.redraw_as)}</li>"
+        if it.history:
+            notes += f"<li>{len(it.history)} earlier picture(s) kept; <code>library restore {it.key[:8]}</code> brings the last one back</li>"
         cards.append(
             f'<figure class="card {it.state}"><label><input type="checkbox" value="{it.key}"> '
             f'<span class="state">{it.state}</span> <code>{it.key[:8]}</code></label>'
@@ -1173,6 +1264,8 @@ but is offered for reuse only once approved. Look for: the wrong subject, writin
 Christmas or church imagery. Tick items, then run one of the commands below. Contact sheet: <a href="{html.escape(rel(sheet_path))}">{html.escape(sheet_path.name)}</a>.</p>
 <pre id="approve">python -m sermon_visuals library approve</pre>
 <pre id="strike">python -m sermon_visuals library strike</pre>
+<p>To have one picture drawn again with a better description, run (one picture at a time):</p>
+<pre>python -m sermon_visuals library redraw KEY --drawing "what it should look like"</pre>
 <div class="grid">
 {chr(10).join(cards)}
 </div>

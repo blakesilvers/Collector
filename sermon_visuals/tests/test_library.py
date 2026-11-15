@@ -516,3 +516,104 @@ def test_works_on_the_stored_plan_dataclasses(cfg, tmp_path: Path):
     res = lib.ensure_items(cfg, els, lib.DraftSheet(), Ledger(tmp_path / "s.json"), budget_left=0.0, sheet_size=6)
     assert list(res) == ["e1", "e2"] and all(v is not None for v in res.values())
     assert lib.estimate_items(els, lib.Library.for_config(cfg, "draft-sheet"), 6, 0.1).cached == 2
+
+
+# ---------- drawing an item again, and the anachronism guard ----------
+
+def test_the_anachronism_guard_is_in_every_item_prompt_but_in_no_key(cfg, tmp_path: Path, monkeypatch):
+    """The guard is said in every sheet and single request, after the content guard and before the scene; it is not
+    part of the style key or any item key, so items already in a library stay valid (not drawn or paid for again)
+    when it is added or reworded."""
+    from sermon_visuals.imagegen import content_guard
+    sheet = lib.sheet_prompt("STYLE", "GUARD", [("pen and writing pad", "a reed pen on a wax tablet", True)])
+    single = lib.single_prompt("STYLE", "GUARD", "inkpot", "a clay inkpot", False)
+    for p in (sheet, single):
+        assert lib.ITEM_GUARD in p and p.index("GUARD") < p.index(lib.ITEM_GUARD) < p.index("SCENE:")
+    for words in ("first-century Mediterranean", "No tablet computers", "metal pen nibs", "eyeglasses", "clocks",
+                  "recessed wax surface", "no buttons, dots or bezels", "plain cut reed or a pointed stylus",
+                  "small clay oil lamp"):
+        assert words in lib.ITEM_GUARD, words
+    assert lib.ITEM_GUARD not in content_guard(cfg)   # the shared guard (and with it the style key) is unchanged
+
+    # items made with one wording are still found, free, after the guard is reworded
+    els = pics(3)
+    prov = ScriptedProvider(draft_answer)
+    lib.ensure_items(cfg, els, prov, Ledger(tmp_path / "spend.json"), budget_left=1.0, sheet_size=6, image_usd=0.10)
+    folder = lib.Library.for_config(cfg, prov.model).folder
+    monkeypatch.setattr(lib, "ITEM_GUARD", "A different wording of the guard, with clocks and phones forbidden.")
+    assert lib.Library.for_config(cfg, prov.model).folder == folder
+    est = lib.estimate_items(els, lib.Library.for_config(cfg, prov.model), 6, 0.10)
+    assert (est.new_items, est.cached, est.sheets, est.expected_usd) == (0, 3, 0, 0.0)
+    res = lib.ensure_items(cfg, els, prov, Ledger(tmp_path / "spend.json"), budget_left=0.0, sheet_size=6,
+                           image_usd=0.10)
+    assert len(prov.calls) == 1 and all(v.source == "cached" for v in res.values())
+
+
+def test_redraw_replaces_only_the_named_items_on_one_sheet_and_keeps_the_old_pictures(cfg, tmp_path: Path):
+    ledger = Ledger(tmp_path / "spend.json")
+    prov = ScriptedProvider(draft_answer)
+    els = [Pic("p1", "pen and writing pad", "a reed pen lying across a blank hinged wax tablet"),
+           Pic("p2", "inkpot and reed pen", "a small clay inkpot with a reed pen resting in it"),
+           Pic("p3", "clay oil lamp", "a small clay oil lamp"), Pic("p4", "wheat sheaf", "a tied sheaf of wheat")]
+    first = lib.ensure_items(cfg, els, prov, ledger, budget_left=1.0, sheet_size=6, image_usd=0.10)
+    folder = lib.Library.for_config(cfg, prov.model).folder
+    a, b, c, d = (first[e.id].key for e in els)
+    with lib.Library.for_config(cfg, prov.model) as L:
+        before = {k: (L.items[k].file, (folder / L.items[k].file).read_bytes(), L.items[k].made) for k in (c, d)}
+        old = {k: L.items[k].file for k in (a, b)}
+        L.approve([a, b, c, d])
+        with pytest.raises(ValueError, match="one picture at a time"):
+            L.redraw([a, b], "one text for two")
+        L.redraw([a[:8]], "a hinged wooden wax tablet with a plain reed stylus lying across it")
+        L.redraw([b], "a small clay inkpot with a plain cut reed pen standing in it")
+        assert L.items[a].state == L.items[b].state == "struck" and L.usable(a) is None
+    usd0, calls0 = ledger.data["usd"], len(prov.calls)
+
+    est = lib.estimate_items(els, lib.Library.for_config(cfg, prov.model), 6, 0.10)
+    assert (est.new_items, est.cached, est.sheets) == (2, 2, 1)   # two items, one sheet
+    res = lib.ensure_items(cfg, els, prov, ledger, budget_left=1.0, sheet_size=6, image_usd=0.10)
+    assert len(prov.calls) == calls0 + 1
+    prompt = prov.calls[-1][0]
+    assert "A sheet of 2 separate drawings" in prompt and lib.ITEM_GUARD in prompt
+    assert "plain reed stylus lying across it" in prompt and "plain cut reed pen standing in it" in prompt
+    assert "writing pad" not in prompt.split("SCENE:")[1]   # the corrected description replaces the plan's words
+    assert ledger.data["usd"] == pytest.approx(usd0 + 0.10) and ledger.data["sheets"] == 2
+    assert res["p1"].source == "sheet" and res["p3"].source == "cached" and res["p4"].source == "cached"
+
+    L = lib.Library.for_config(cfg, prov.model)
+    for k in (c, d):   # untouched: same file, same bytes, same record, still approved
+        it = L.items[k]
+        assert (it.file, (folder / it.file).read_bytes(), it.made) == before[k] and it.state == "approved"
+    for k in (a, b):   # drawn again: back to new, old picture kept and listed, key unchanged
+        it = L.items[k]
+        assert it.state == "new" and it.file != old[k] and (folder / old[k]).exists()
+        assert it.struck_files == [old[k]] and it.history[-1]["file"] == old[k] and it.history[-1]["state"] == "struck"
+        assert it.drawn_as and not it.redraw_as
+    page = lib.write_review_page(L, tmp_path / "review.html").read_text(encoding="utf-8")
+    assert "drawn from the corrected description" in page and f"library restore {a[:8]}" in page
+
+    # struck again with no new words: the corrected description is used again
+    with lib.Library.for_config(cfg, prov.model) as L:
+        L.strike([a])
+    lib.ensure_items(cfg, els[:1], prov, ledger, budget_left=1.0, sheet_size=6, image_usd=0.10)
+    assert "plain reed stylus lying across it" in prov.calls[-1][0]
+
+    # undo: the previous picture comes back (to be approved again); the newer one is kept and can be swapped back
+    with lib.Library.for_config(cfg, prov.model) as L:
+        newest = L.items[a].file
+        prev = L.items[a].history[-1]["file"]
+        back = L.restore(a)
+        assert back.file == prev and back.state == "new" and newest in back.struck_files
+        assert (folder / newest).exists() and L.usable(a) is not None
+        again = L.restore(a)
+        assert again.file == newest
+
+
+def test_approving_a_picture_marked_for_redraw_cancels_the_redraw(tmp_path: Path):
+    with lib.Library(tmp_path / "lib", "sk") as L:
+        it = L.add("clay lamp", "", thing(), source="seed")
+        L.redraw([it.key], "a small clay oil lamp, no handle")
+        assert L.items[it.key].redraw_as and L.usable(it.key) is None
+        L.approve([it.key])
+        assert L.items[it.key].state == "approved" and L.items[it.key].redraw_as == ""
+        assert L.items[it.key].file == it.file and L.usable(it.key)

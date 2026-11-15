@@ -367,9 +367,11 @@ def _resolve_keys(keys: list[str], known: list[str], what: str) -> list[str]:
     return out
 
 
-def library_command(cfg: Config, action: str, keys: list[str]) -> int:
-    """`library approve|strike <keys>` and `library review`. Keys are picture keys (8 or more characters are
-    enough) or board keys ("b-..."), as the review pages print them."""
+def library_command(cfg: Config, action: str, keys: list[str], drawing: str | None = None) -> int:
+    """`library approve|strike|redraw|restore <keys>` and `library review`. Keys are picture keys (8 or more
+    characters are enough) or board keys ("b-..."), as the review pages print them. Nothing here is paid: `redraw`
+    only marks pictures (with an optional corrected description) so the next board run of a clip that uses them
+    draws them again, through that run's one estimate, question, caps and the clip's own ledger."""
     lib = open_library(cfg)
     with lib:
         if action == "review":
@@ -382,6 +384,11 @@ def library_command(cfg: Config, action: str, keys: list[str]) -> int:
         if not keys:
             print(f"Name the pictures or boards to {action}, e.g. `library {action} 1a2b3c4d b-5e6f7a8b`.")
             return 2
+        if drawing is not None and action != "redraw":
+            print("--drawing goes with `library redraw` only. Nothing was changed.")
+            return 2
+        if action in ("redraw", "restore"):
+            return _redraw_or_restore(lib, action, keys, drawing)
         board_keys = [k for k in keys if k.startswith("b-")]
         item_keys = [k for k in keys if not k.startswith("b-")]
         data = load_boards(lib)
@@ -411,6 +418,48 @@ def library_command(cfg: Config, action: str, keys: list[str]) -> int:
         return 0
 
 
+def _redraw_or_restore(lib: L.Library, action: str, keys: list[str], drawing: str | None) -> int:
+    if any(k.startswith("b-") for k in keys):
+        print("Boards are not drawn again. To change a board, plan its part again with --replan-window N (priced and "
+              "asked first). Nothing was changed.")
+        return 1
+    try:
+        items = _resolve_keys(keys, list(lib.items), "picture")
+    except KeyError as exc:
+        print(f"Nothing was changed: {exc.args[0]}.")
+        return 1
+    if action == "restore":
+        if len(items) != 1:
+            print("Bring back one picture at a time. Nothing was changed.")
+            return 2
+        try:
+            it = lib.restore(items[0])
+        except ValueError as exc:
+            print(f"Nothing was changed: {exc}.")
+            return 1
+        print(f"  brought back: the earlier picture of {it.key[:8]} {it.subject} ({it.file}); the newer one is kept.")
+        print(f"  It is marked new: look at it, then approve it (python -m sermon_visuals library approve {it.key[:8]}).")
+        return 0
+    if drawing is not None and not drawing.strip():
+        print("--drawing is empty. Say what the picture should show, or leave --drawing out. Nothing was changed.")
+        return 2
+    if drawing is not None and len(items) != 1:
+        print("A corrected description (--drawing) is for one picture at a time: run `library redraw` once per "
+              "picture. Nothing was changed.")
+        return 2
+    changed = lib.redraw(items, drawing)
+    for k in changed:
+        it = lib.items[k]
+        print(f"  to be drawn again: picture {k[:8]} {it.subject}")
+        told = it.redraw_as or it.drawn_as
+        if told:
+            print(f"    it will be drawn as: {told}")
+    print("The old picture is kept (python -m sermon_visuals library restore <key> brings it back). Nothing was spent.")
+    print("Now run the same studio command again for the clip that uses it. That run draws only the pictures marked "
+          "here (pictures marked together share one sheet), shows the price and asks before spending anything.")
+    return 0
+
+
 # ---------------------------------------------------------------- the run
 
 def run_board(cfg: Config, stem: str, *, level: int | None = None, start: float = 0.0, minutes: float | None = None,
@@ -423,8 +472,9 @@ def run_board(cfg: Config, stem: str, *, level: int | None = None, start: float 
         raise RuntimeError('Board mode draws in the ink style only; set style = "ink" under [studio]. Nothing was spent.')
     if redraw:
         raise ValueError("--redraw takes beat numbers, which board mode does not have. To draw a board picture again, "
-                         "strike it (python -m sermon_visuals library strike <key>, keys are on the review page) and "
-                         "run again; it is priced and asked first. Nothing was spent.")
+                         "mark it (python -m sermon_visuals library redraw <key>, keys are on the review page; add "
+                         "--drawing \"...\" to describe it better) and run again; it is priced and asked first. "
+                         "Nothing was spent.")
     if max_spend is not None and not max_spend > 0:
         raise ValueError(f"--max-spend must be more than 0 (got {max_spend}). Nothing was spent.")
     if replan_window is not None and replan_window < 1:

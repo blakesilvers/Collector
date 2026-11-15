@@ -115,7 +115,7 @@ def cmd_library(args) -> int:
 
     cfg = load_config(args.config)
     try:
-        return library_command(cfg, args.action, args.keys)
+        return library_command(cfg, args.action, args.keys, drawing=args.drawing)
     except RuntimeError as exc:  # the library is busy or damaged
         print(f"Library: {exc}", file=sys.stderr)
         return 1
@@ -205,9 +205,13 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--replan-window", type=int, metavar="N",
                     help="board mode: plan part N of the stretch again (priced and asked first); other parts are kept")
     sp.set_defaults(fn=cmd_studio)
-    lb = sub.add_parser("library", help="board pictures and boards: approve, strike, or rebuild the review page")
-    lb.add_argument("action", choices=["approve", "strike", "review"])
+    lb = sub.add_parser("library", help="board pictures and boards: approve, strike, redraw, restore, or rebuild the "
+                                        "review page")
+    lb.add_argument("action", choices=["approve", "strike", "redraw", "restore", "review"])
     lb.add_argument("keys", nargs="*", help="picture keys or board keys (b-...) as the review pages print them")
+    lb.add_argument("--drawing", metavar="TEXT",
+                    help="with redraw: what the picture should show, told to the image model instead of the plan's "
+                         "words (one picture at a time)")
     lb.set_defaults(fn=cmd_library)
     up = sub.add_parser("update", help="download the latest code from GitHub and replace it in place (keeps config, keys, programs, output)")
     up.add_argument("--no-install", action="store_true", help="skip pip install after updating")

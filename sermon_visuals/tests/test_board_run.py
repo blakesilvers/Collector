@@ -438,3 +438,102 @@ def test_library_command_checks_every_key_before_changing_anything(tmp_path, mon
     assert code == 0 and BR.open_library(cfg).items[it.key].state == "approved"
     code, out, err, _ = run_cli(root, ["library", "review"], monkeypatch)
     assert code == 0 and "Picture review page" in out
+
+
+# ---------- drawing a picture again ----------
+
+def test_redraw_draws_only_the_named_pictures_on_one_sheet_through_the_clip_ledger(tmp_path, monkeypatch, offline):
+    """The owner rejects two pictures: `library redraw` marks them (with corrected descriptions), and the same studio
+    command run again draws only those two, together on one sheet, after the one estimate and question; it is
+    written to the clip's ledger, the plan is not made again, every other picture is untouched, the old pictures
+    are kept, and the new ones wait for approval."""
+    from sermon_visuals.config import load_config
+    root = make_root(tmp_path)
+    FakeClaude.reset(reply(mock_plan()))
+    code, out, err, _ = run_cli(root, ["studio", STEM, "--board"], monkeypatch, ["y"])
+    assert code == 0, err + out
+    cfg = load_config(root / "config.toml")
+    lib = BR.open_library(cfg)
+    objects = sorted(k for k, it in lib.items.items() if L.kind_of(it.subject) == "objects")
+    assert len(objects) >= 3, "the mock plan has several object pictures"
+    a, b = objects[:2]
+    others = {k: (it.file, (lib.folder / it.file).read_bytes(), it.state) for k, it in lib.items.items()
+              if k not in (a, b)}
+    old = {k: lib.items[k].file for k in (a, b)}
+    led0 = ledger(root)
+    raw_bytes = (clip(root) / BR.RAW_NAME).read_bytes()
+
+    fix_a = "a hinged wooden wax tablet with a plain reed stylus lying across it"
+    fix_b = "a small clay inkpot with a plain cut reed pen standing in it"
+    for k, fix in ((a, fix_a), (b, fix_b)):
+        code, out1, err1, asked = run_cli(root, ["library", "redraw", k[:8], "--drawing", fix], monkeypatch)
+        assert code == 0 and asked == [], err1 + out1
+        assert "to be drawn again" in out1 and "Nothing was spent" in out1
+    assert ledger(root) == led0
+
+    # the run asks first; declining spends nothing
+    FakeClaude.reset()
+    sent_before = sum(len(p.prompts) for p in offline.providers)
+    code, out2, err2, asked2 = run_cli(root, ["studio", STEM, "--board"], monkeypatch, ["n"])
+    assert code == 0, err2 + out2
+    assert len(asked2) == 1 and asked2[0] == "  Spend about $0.20 (at most $0.30)? [y/N] "
+    assert "Pictures: 2 new" in out2 and "1 request(s) of up to 6" in out2 and "Plan (Claude" not in out2
+    assert FakeClaude.made == [] and sum(len(p.prompts) for p in offline.providers) == sent_before
+    assert ledger(root) == led0
+
+    # yes: one sheet for the two, no plan call, the clip's ledger counts it
+    code, out3, err3, asked3 = run_cli(root, ["studio", STEM, "--board"], monkeypatch, ["y"])
+    assert code == 0, err3 + out3
+    assert len(asked3) == 1 and FakeClaude.made == []
+    new_prompts = [q for p in offline.providers for q in p.prompts][sent_before:]
+    assert len(new_prompts) == 1 and "A sheet of 2 separate drawings" in new_prompts[0]
+    assert fix_a in new_prompts[0] and fix_b in new_prompts[0] and L.ITEM_GUARD in new_prompts[0]
+    led = ledger(root)
+    assert led["usd"] == pytest.approx(led0["usd"] + 0.10)
+    assert led["images"] == led0["images"] + 1 and led["sheets"] == led0["sheets"] + 1
+    assert led["storyboards"] == led0["storyboards"]
+    assert (clip(root) / BR.RAW_NAME).read_bytes() == raw_bytes   # the saved plan was reused, not made again
+
+    lib = BR.open_library(cfg)
+    for k, (f, data, state) in others.items():
+        it = lib.items[k]
+        assert (it.file, it.state) == (f, state) and (lib.folder / f).read_bytes() == data
+    for k, fix in ((a, fix_a), (b, fix_b)):
+        it = lib.items[k]
+        assert it.state == "new" and it.file != old[k] and (lib.folder / old[k]).exists()
+        assert it.struck_files == [old[k]] and it.history[-1]["file"] == old[k] and it.drawn_as == fix
+    last = json.loads((clip(root) / "last_run_board.json").read_text(encoding="utf-8"))
+    assert Path(last["video"]).name.endswith("_unreviewed.mp4") and {a, b} <= set(last["unreviewed_pictures"])
+
+    # a third run spends nothing: the new pictures are in the library
+    code, out4, err4, asked4 = run_cli(root, ["studio", STEM, "--board"], monkeypatch)
+    assert code == 0 and asked4 == [] and ledger(root) == led, err4 + out4
+
+    # undo: the old picture comes back, the newer one is kept
+    new_file = lib.items[a].file
+    code, out5, err5, _ = run_cli(root, ["library", "restore", a[:8]], monkeypatch)
+    assert code == 0, err5 + out5
+    back = BR.open_library(cfg).items[a]
+    assert back.file == old[a] and back.state == "new" and new_file in back.struck_files
+    assert (BR.open_library(cfg).folder / new_file).exists()
+
+
+def test_redraw_command_refuses_unclear_requests_without_changing_anything(tmp_path, monkeypatch, offline):
+    root = make_root(tmp_path)
+    from PIL import Image
+
+    from sermon_visuals.config import load_config
+    cfg = load_config(root / "config.toml")
+    with BR.open_library(cfg) as lib:
+        x = lib.add("rolled scroll", "a scroll", Image.new("RGB", (64, 64), (255, 255, 255)), source="seed")
+        y = lib.add("clay oil lamp", "a lamp", Image.new("RGB", (64, 64), (255, 255, 255)), source="seed")
+    cases = [(["library", "redraw", x.key[:8], y.key[:8], "--drawing", "one text for two"], "one picture at a time"),
+             (["library", "redraw", x.key[:8], "zzzzzzzz"], "no picture 'zzzzzzzz'"),
+             (["library", "strike", x.key[:8], "--drawing", "text"], "--drawing goes with `library redraw` only"),
+             (["library", "redraw", "b-12345678"], "Boards are not drawn again"),
+             (["library", "restore", x.key[:8]], "has no earlier picture")]
+    for argv, says in cases:
+        code, out, err, _ = run_cli(root, argv, monkeypatch)
+        assert code != 0 and says in out, (argv, out, err)
+        items = BR.open_library(cfg).items
+        assert items[x.key].state == "new" and items[y.key].state == "new" and not items[x.key].redraw_as
