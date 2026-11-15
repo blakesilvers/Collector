@@ -1,0 +1,101 @@
+{
+ "compose": {
+  "font_sans": "auto",
+  "font_serif": "auto",
+  "formats": [
+   "youtube",
+   "square",
+   "vertical"
+  ]
+ },
+ "extract": {
+  "effort": "medium",
+  "model": "claude-opus-5-5",
+  "pull_quotes": 3,
+  "visual_concepts": 2
+ },
+ "illustrate": {
+  "chain_reference": true,
+  "crossfade": 0.6,
+  "fps": 24,
+  "min_seconds": 8,
+  "plan_model": "gemini-3.6-flash",
+  "push_in": true,
+  "reference_images": [],
+  "segment_seconds": 60,
+  "style": "Hand-drawn black ink marker sketch on off-white paper, loose confident linework, light cross-hatching, generous white space, one accent colour (burnt orange) used sparingly, the feel of a whiteboard illustrator's drawing.",
+  "title_seconds": 4
+ },
+ "images": {
+  "candidates": 2,
+  "gemini_model": "gemini-3.1-flash-image",
+  "image_size": "2K",
+  "openai_model": "gpt-image-2",
+  "provider": "gemini",
+  "recompose": true
+ },
+ "ministry": {
+  "audience_notes": "Long-time listeners of a Bible-teaching radio program in the Church of God tradition: the ministry keeps the seventh-day Sabbath and the biblical Holy Days and does not observe Christmas or Easter. Do not flag that teaching as sensitive; the audience expects it.",
+  "logo": null,
+  "organization": "Christian Educational Ministries",
+  "program_name": "Born to Win",
+  "speaker": "Ronald L. Dart",
+  "speaker_photo": null
+ },
+ "paths": {
+  "assets_dir": "<root>/assets",
+  "input_dir": "<root>/programs",
+  "output_dir": "<root>/output",
+  "root": "<root>/."
+ },
+ "studio": {
+  "budget_usd": 200,
+  "claude_cache_read_usd_per_mtok": 0.2,
+  "claude_cache_write_usd_per_mtok": 5.0,
+  "claude_input_usd_per_mtok": 4.0,
+  "claude_output_usd_per_mtok": 20.0,
+  "direction": "",
+  "fps": 24,
+  "height": 1080,
+  "image_usd": 0.1,
+  "layers": {},
+  "lettering_font": "",
+  "level": 3,
+  "motion_model": "gemini-omni-1.2-flash",
+  "motion_resolution": "720p",
+  "storyboard_usd": 0.6,
+  "style": "graphic",
+  "style_refs": [],
+  "video_usd_per_second": 0.07,
+  "whisper_model": "small.en",
+  "width": 1920,
+  "workers": 4
+ },
+ "style": {
+  "avoid": [
+   "crosses used as decoration",
+   "stained glass clich\u00e9s",
+   "angels with wings",
+   "halos",
+   "modern church interiors"
+  ],
+  "depict_christ": false,
+  "negative": "Absolutely no text, letters, numbers, logos, watermarks or signatures anywhere in the image.",
+  "prompt": "Painterly editorial illustration, warm muted palette (ochre, umber, deep blue), soft natural light, dignified and calm, inspired by classic Bible-lands landscape painting. Symbolic and scenic imagery only. No people's faces in close-up. Nothing cartoonish, nothing glossy or neon.",
+  "reference_images": []
+ },
+ "transcribe": {
+  "model": "gemini-3.5-flash-lite",
+  "provider": "gemini"
+ },
+ "verses": {
+  "enabled": true,
+  "max_words": 55,
+  "min_page_seconds": 4
+ },
+ "video": {
+  "burn_captions": true,
+  "enabled": true,
+  "show_verses": true
+ }
+}

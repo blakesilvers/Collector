@@ -1,0 +1,274 @@
+{
+ "commands": [
+  {
+   "help": "write config.toml and create folders",
+   "name": "init"
+  },
+  {
+   "help": "check Python, ffmpeg, fonts, keys and inputs",
+   "name": "doctor"
+  },
+  {
+   "help": "show each program's progress",
+   "name": "list"
+  },
+  {
+   "help": "run the pipeline",
+   "name": "run"
+  },
+  {
+   "help": "illustrated-narration video (one sketch per idea, timed to the audio)",
+   "name": "illustrate"
+  },
+  {
+   "help": "densely illustrated, layered video with an intensity dial (levels 1 to 5)",
+   "name": "studio"
+  },
+  {
+   "help": "download the latest code from GitHub and replace it in place (keeps config, keys, programs, output)",
+   "name": "update"
+  },
+  {
+   "help": "rebuild output/review.html",
+   "name": "review"
+  },
+  {
+   "help": "pick which artwork a program's cards use",
+   "name": "choose"
+  }
+ ],
+ "global": [
+  {
+   "action": "_HelpAction",
+   "choices": null,
+   "const": null,
+   "default": "==SUPPRESS==",
+   "dest": "help",
+   "help": "show this help message and exit",
+   "metavar": null,
+   "nargs": 0,
+   "option_strings": [
+    "-h",
+    "--help"
+   ],
+   "required": false,
+   "type": null
+  },
+  {
+   "action": "_StoreAction",
+   "choices": null,
+   "const": null,
+   "default": "config.toml",
+   "dest": "config",
+   "help": null,
+   "metavar": null,
+   "nargs": null,
+   "option_strings": [
+    "-c",
+    "--config"
+   ],
+   "required": false,
+   "type": null
+  },
+  {
+   "action": "_StoreTrueAction",
+   "choices": null,
+   "const": true,
+   "default": false,
+   "dest": "verbose",
+   "help": null,
+   "metavar": null,
+   "nargs": 0,
+   "option_strings": [
+    "-v",
+    "--verbose"
+   ],
+   "required": false,
+   "type": null
+  }
+ ],
+ "studio": [
+  {
+   "action": "_HelpAction",
+   "choices": null,
+   "const": null,
+   "default": "==SUPPRESS==",
+   "dest": "help",
+   "help": "show this help message and exit",
+   "metavar": null,
+   "nargs": 0,
+   "option_strings": [
+    "-h",
+    "--help"
+   ],
+   "required": false,
+   "type": null
+  },
+  {
+   "action": "_StoreAction",
+   "choices": null,
+   "const": null,
+   "default": null,
+   "dest": "stem",
+   "help": "program name, e.g. about_christmas",
+   "metavar": null,
+   "nargs": null,
+   "option_strings": [],
+   "required": true,
+   "type": null
+  },
+  {
+   "action": "_StoreAction",
+   "choices": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "const": null,
+   "default": null,
+   "dest": "level",
+   "help": "visual intensity; default from config",
+   "metavar": null,
+   "nargs": null,
+   "option_strings": [
+    "--level"
+   ],
+   "required": false,
+   "type": "int"
+  },
+  {
+   "action": "_StoreAction",
+   "choices": null,
+   "const": null,
+   "default": null,
+   "dest": "minutes",
+   "help": "render only this many minutes (start with 5)",
+   "metavar": null,
+   "nargs": null,
+   "option_strings": [
+    "--minutes"
+   ],
+   "required": false,
+   "type": "float"
+  },
+  {
+   "action": "_StoreAction",
+   "choices": null,
+   "const": null,
+   "default": 0.0,
+   "dest": "start",
+   "help": "minute to start from (default 0)",
+   "metavar": null,
+   "nargs": null,
+   "option_strings": [
+    "--start"
+   ],
+   "required": false,
+   "type": "float"
+  },
+  {
+   "action": "_StoreTrueAction",
+   "choices": null,
+   "const": true,
+   "default": false,
+   "dest": "draft",
+   "help": "free placeholder pictures, to check pacing before paying for art",
+   "metavar": null,
+   "nargs": 0,
+   "option_strings": [
+    "--draft"
+   ],
+   "required": false,
+   "type": null
+  },
+  {
+   "action": "_StoreTrueAction",
+   "choices": null,
+   "const": true,
+   "default": false,
+   "dest": "preview",
+   "help": "half-size render, about 3x faster",
+   "metavar": null,
+   "nargs": 0,
+   "option_strings": [
+    "--preview"
+   ],
+   "required": false,
+   "type": null
+  },
+  {
+   "action": "_StoreTrueAction",
+   "choices": null,
+   "const": true,
+   "default": false,
+   "dest": "plan_only",
+   "help": "make the storyboard and the cost estimate, then stop",
+   "metavar": null,
+   "nargs": 0,
+   "option_strings": [
+    "--plan-only"
+   ],
+   "required": false,
+   "type": null
+  },
+  {
+   "action": "_StoreTrueAction",
+   "choices": null,
+   "const": true,
+   "default": false,
+   "dest": "replan",
+   "help": "discard the saved storyboard for this level and make a new one",
+   "metavar": null,
+   "nargs": 0,
+   "option_strings": [
+    "--replan"
+   ],
+   "required": false,
+   "type": null
+  },
+  {
+   "action": "_StoreAction",
+   "choices": null,
+   "const": null,
+   "default": null,
+   "dest": "redraw",
+   "help": "draw these beats' pictures again, e.g. --redraw 5,17 (priced and asked first; old pictures are kept)",
+   "metavar": "BEATS",
+   "nargs": null,
+   "option_strings": [
+    "--redraw"
+   ],
+   "required": false,
+   "type": "_beat_list"
+  },
+  {
+   "action": "_StoreTrueAction",
+   "choices": null,
+   "const": true,
+   "default": false,
+   "dest": "yes",
+   "help": "skip the spend confirmation",
+   "metavar": null,
+   "nargs": 0,
+   "option_strings": [
+    "--yes"
+   ],
+   "required": false,
+   "type": null
+  }
+ ],
+ "studio_defaults": {
+  "draft": false,
+  "level": null,
+  "minutes": null,
+  "plan_only": false,
+  "preview": false,
+  "redraw": null,
+  "replan": false,
+  "start": 0.0,
+  "stem": "about_christmas",
+  "yes": false
+ }
+}

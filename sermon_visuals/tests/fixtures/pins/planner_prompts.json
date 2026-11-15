@@ -1,0 +1,84 @@
+{
+ "calls": {
+  "graphic": {
+   "keys": [
+    "max_tokens",
+    "messages",
+    "model",
+    "output_config",
+    "output_format",
+    "system"
+   ],
+   "max_tokens": 64000,
+   "messages": "7616e71a6ae17b4f0196a6b8ee63edc4f7162888fade0f504973cc0061e08651",
+   "model": "claude-opus-5-5",
+   "output_config": {
+    "effort": "high"
+   },
+   "output_format": "Storyboard",
+   "system": "abaf5939f930782df26c69db01f7e25363df64f6d44758a85501eabc3e2ecb59"
+  },
+  "ink": {
+   "keys": [
+    "max_tokens",
+    "messages",
+    "model",
+    "output_config",
+    "output_format",
+    "system"
+   ],
+   "max_tokens": 64000,
+   "messages": "7616e71a6ae17b4f0196a6b8ee63edc4f7162888fade0f504973cc0061e08651",
+   "model": "claude-opus-5-5",
+   "output_config": {
+    "effort": "high"
+   },
+   "output_format": "WhiteboardStoryboard",
+   "system": "fb3aad40b548f8079af3d29e107d81ee8e8c1468ef7525a2da9425de7f18a10d"
+  }
+ },
+ "guards": {
+  "graphic": "b90ea2e66f6d967a26bc3727ec6c05b5cd60486f148f6d915d50df208bf25cd8",
+  "ink": "b90ea2e66f6d967a26bc3727ec6c05b5cd60486f148f6d915d50df208bf25cd8"
+ },
+ "image_prompts": {
+  "graphic": "bc0f16346ffff4c174c842a891fddb74859785252d3540647481c0132d709650",
+  "ink": "1d3eccf6e7c92130c23f2093606c12370ae5095765f710f14460fec4f095385a"
+ },
+ "levels.LEVELS": "42060da0ef6590dea03287065437fde41d5fa5c6b8e99fead0a9b5327fbc1141",
+ "levels.LEVEL_BLURBS": "cf76bbef1cfb90626061a7246ff51930f0a4a287f25193a62815847e92112af6",
+ "levels.STYLES": "2de8893605706755d05847d807b87932bb8161907c80761c8f8a42af7262ba3d",
+ "levels.STYLES[name]": {
+  "graphic": "b892e0509d04f085597362c0577beaf81182cd8e58ffc6f161ca7d78d468a323",
+  "ink": "2cdb43adaf4c40343986a8493180a3cf1405bf869974fbc8354e1c27ca5df4cc",
+  "painterly": "7896703fe7bef5c0677fa6efd96ebb7f10d53932a8d45bdae6c2ee547b7c9255",
+  "woodcut": "d047d4fcd02d7036b6449ac92468c076a4d86e5fa3ad77f538dcb6026091186d"
+ },
+ "plan.MAX_TOKENS": 64000,
+ "plan.REFERENCE_ALLOWANCE": 150000,
+ "plan.REQUEST_OVERHEAD_TOKENS": 5000,
+ "plan.SYSTEM": "de7d758911d23725d67cef6ee8b38c1f38c3e8de4354851faf796c3aafab1c56",
+ "plan.SYSTEM_WHITEBOARD": "92fb40f2e9ac0e038741c7dcc9cfd2d3b81b18cf6f56e425b151ebac41f0f135",
+ "plan.WHITEBOARD_SCENE": "36f38bebc71a2a5e18c79909dec519aa3cd5cd6355ca00edaa9c7c301b862c59",
+ "requests": {
+  "graphic/L1": "74157c5596c033431bfa51a232b2cbb359fb2cdea95da5760de9e03756ac3be3",
+  "graphic/L3": "2a16c3797fdd3899f7ce5d1c9bb10a68af580e2e157051384c54f76e44d3f512",
+  "graphic/L5": "7dfbacb8fcaa95524da7a533ced66c78b75bfd3b9fc2d8f00fd90139074f27d0",
+  "ink/L1": "74157c5596c033431bfa51a232b2cbb359fb2cdea95da5760de9e03756ac3be3",
+  "ink/L3": "2a16c3797fdd3899f7ce5d1c9bb10a68af580e2e157051384c54f76e44d3f512",
+  "ink/L5": "7dfbacb8fcaa95524da7a533ced66c78b75bfd3b9fc2d8f00fd90139074f27d0"
+ },
+ "storyboard_model": {
+  "graphic": "Storyboard",
+  "ink": "WhiteboardStoryboard",
+  "my own style": "Storyboard"
+ },
+ "system_for": {
+  "Ink ": "92fb40f2e9ac0e038741c7dcc9cfd2d3b81b18cf6f56e425b151ebac41f0f135",
+  "graphic": "de7d758911d23725d67cef6ee8b38c1f38c3e8de4354851faf796c3aafab1c56",
+  "ink": "92fb40f2e9ac0e038741c7dcc9cfd2d3b81b18cf6f56e425b151ebac41f0f135",
+  "my own style": "de7d758911d23725d67cef6ee8b38c1f38c3e8de4354851faf796c3aafab1c56",
+  "painterly": "de7d758911d23725d67cef6ee8b38c1f38c3e8de4354851faf796c3aafab1c56",
+  "woodcut": "de7d758911d23725d67cef6ee8b38c1f38c3e8de4354851faf796c3aafab1c56"
+ }
+}

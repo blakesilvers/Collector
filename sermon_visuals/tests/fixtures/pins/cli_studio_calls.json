@@ -1,0 +1,63 @@
+{
+ "draft": {
+  "calls": [
+   {
+    "assume_yes": false,
+    "cfg": "Config",
+    "draft": true,
+    "level": null,
+    "minutes": null,
+    "plan_only": false,
+    "preview": false,
+    "redraw": null,
+    "replan": false,
+    "start": 0.0,
+    "stem": "about_christmas"
+   }
+  ],
+  "code": 0
+ },
+ "every option": {
+  "calls": [
+   {
+    "assume_yes": true,
+    "cfg": "Config",
+    "draft": true,
+    "level": 3,
+    "minutes": 0.62,
+    "plan_only": true,
+    "preview": true,
+    "redraw": [
+     5,
+     17
+    ],
+    "replan": true,
+    "start": 261.0,
+    "stem": "about_christmas"
+   }
+  ],
+  "code": 0
+ },
+ "no keys, draft": {
+  "calls": [],
+  "code": 2
+ },
+ "plain": {
+  "calls": [
+   {
+    "assume_yes": false,
+    "cfg": "Config",
+    "draft": false,
+    "level": null,
+    "minutes": null,
+    "plan_only": false,
+    "preview": false,
+    "redraw": null,
+    "replan": false,
+    "start": 0.0,
+    "stem": "about_christmas"
+   }
+  ],
+  "code": 0
+ }
+}

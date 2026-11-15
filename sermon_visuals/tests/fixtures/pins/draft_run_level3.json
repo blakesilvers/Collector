@@ -1,0 +1,313 @@
+{
+ "env": {
+  "fonts": [
+   "seguibl.ttf",
+   "arialbd.ttf",
+   "arial.ttf",
+   "georgiab.ttf",
+   "segoeprb.ttf",
+   "georgiab.ttf",
+   "arial.ttf"
+  ],
+  "numpy": "2.4.6",
+  "opencv": "5.0.0",
+  "pillow": "12.3.0",
+  "python": "3.12",
+  "scikit-image": "0.26.0",
+  "scipy": "1.17.1",
+  "strokes": true
+ },
+ "ffmpeg": "ffmpeg version 8.1.1-full_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers",
+ "runs": {
+  "graphic": {
+   "decoded": {
+    "audio": "MD5=4208baf27fd8f62a539935d0ba6a9234",
+    "framemd5_sha256": "63effeba56e39c9d9be717504f2a71c0b97a3c9891bc648a57e1ec9990a699d7",
+    "frames": 492,
+    "streams": [
+     {
+      "codec_name": "h264",
+      "height": 540,
+      "pix_fmt": "yuv420p",
+      "r_frame_rate": "24/1",
+      "width": 960
+     },
+     {
+      "channels": 1,
+      "codec_name": "aac",
+      "r_frame_rate": "0/0",
+      "sample_rate": "16000"
+     }
+    ]
+   },
+   "files": [
+    "draft_assets/img_64564c9bd604.png",
+    "draft_assets/img_bd860a3fa7bf.png",
+    "last_run.json",
+    "pins_draft_L3_draft_preview.mp4",
+    "pins_draft_L3_draft_preview_contact_sheet.jpg",
+    "spend.json",
+    "storyboard_L3.json",
+    "verse_overlays_960/verse_001_1.png",
+    "words.json"
+   ],
+   "hashes": {
+    "draft_assets/img_64564c9bd604.png": "6ae955270e3966371e901cbf1367deba68cf0d2cb3a0fe5bd53aa360c5af41fd",
+    "draft_assets/img_bd860a3fa7bf.png": "52590b94648b86e9b8f4b26185b21b268c9089c39c89e4dc2434af521d3ddbcb",
+    "pins_draft_L3_draft_preview_contact_sheet.jpg": "f126e44ab964fcd9b14782953cc304c92469e6072823221f6450d3414c0ccaa6",
+    "spend.json": "b8151889d136c55585e3a8edbebc8d6e93625eb6af4b5295d9ea7f5dfadff727",
+    "storyboard_L3.json": "1e9f56d67b95a0415f161c6857b05d37e1a00284e37c5b47e7f383af2cdffc92",
+    "verse_overlays_960/verse_001_1.png": "81a4bed2b13d874065a69bf1db2fa534fc6457ceea68783064a5de62806bad53",
+    "words.json": "f75b90a63135b83f12343ba0bde1a97e2ace0490c2ff0b578e853fa3ccf32570"
+   },
+   "last_run": {
+    "animated": 0,
+    "clip_failures": [],
+    "contact_sheet": "pins_draft_L3_draft_preview_contact_sheet.jpg",
+    "estimate": 0.0,
+    "image_failures": [],
+    "layers": {
+     "beat_seconds": 12,
+     "callouts": true,
+     "camera": 0.1,
+     "captions": false,
+     "cards": true,
+     "chapters": true,
+     "ink_in": true,
+     "motion_share": 0.0,
+     "progress": true
+    },
+    "level": 3,
+    "shots": 2,
+    "spent": 0.0,
+    "storyboard": "storyboard_L3.json",
+    "video": "pins_draft_L3_draft_preview.mp4",
+    "work": "."
+   },
+   "rendered": {
+    "frames": 492,
+    "sha256": "4a0731c2ef99c9d4d852b462455217de0a36b607267f95e8b17fff2aed50df40"
+   },
+   "report": [
+    "",
+    "Studio: pins_draft  \u00b7  0.3 min from 0.0 min  \u00b7  level 3 (picture every 12 seconds, plus info cards (lists, timelines, definitions))",
+    "  2 shots (0 animated), 2 chapters, 1 scripture readings, 1 info cards, 1 key phrases",
+    "  To generate now: 2 pictures ($0.00) + 0s of animation ($0.00)  =  $0.00.  Already made and reused: 0 pictures, 0 clips.",
+    "  Spent so far on this clip: $0.00.  Budget for this stretch: $200.00 ($200 per full program, pro-rated).",
+    "  Key phrases: 1 will be shown, 0 dropped.",
+    "",
+    "  Video:          <work>/pins_draft_L3_draft_preview.mp4",
+    "  Contact sheet:  <work>/pins_draft_L3_draft_preview_contact_sheet.jpg   (send this one image to Claude for feedback)",
+    "  Storyboard:     <work>/storyboard_L3.json   (edit a scene, run again, and only that picture is redrawn)",
+    "  Total spent on this clip so far: $0.00"
+   ],
+   "spend": {
+    "clip_seconds": 0,
+    "images": 2,
+    "storyboards": 0,
+    "usd": 0.0
+   },
+   "storyboard": {
+    "beats": [
+     {
+      "card": null,
+      "first": 0,
+      "hero": true,
+      "key_phrase": "The first Christians knew the season",
+      "last": 2,
+      "motion": "The camera drifts.",
+      "scene": "Three clay jars and a basket of figs on a plain table."
+     },
+     {
+      "card": {
+       "items": [
+        {
+         "detail": "Abiding in the field",
+         "label": "Shepherds outdoors"
+        },
+        {
+         "detail": "Keeping watch",
+         "label": "At night"
+        }
+       ],
+       "title": "Not December",
+       "type": "list"
+      },
+      "first": 3,
+      "hero": false,
+      "key_phrase": "",
+      "last": 5,
+      "motion": "Sheep graze.",
+      "scene": "Two shepherds with a few sheep on a bare hillside."
+     }
+    ],
+    "chapters": [
+     {
+      "first": 0,
+      "title": "A loaded question"
+     },
+     {
+      "first": 3,
+      "title": "Out in the field"
+     }
+    ],
+    "readings": [
+     {
+      "first": 3,
+      "last": 3,
+      "reference": "Luke 2:8",
+      "text": "And there were in the same country shepherds abiding in the field.",
+      "version": "KJV"
+     }
+    ],
+    "title": "Pins draft"
+   }
+  },
+  "ink": {
+   "decoded": {
+    "audio": "MD5=4208baf27fd8f62a539935d0ba6a9234",
+    "framemd5_sha256": "8bd7ed28fb02d0b399a090b0aa6a5961bfc6804e9171e0f1ad91ab7b2df76edd",
+    "frames": 492,
+    "streams": [
+     {
+      "codec_name": "h264",
+      "height": 1080,
+      "pix_fmt": "yuv420p",
+      "r_frame_rate": "24/1",
+      "width": 1920
+     },
+     {
+      "channels": 1,
+      "codec_name": "aac",
+      "r_frame_rate": "0/0",
+      "sample_rate": "16000"
+     }
+    ]
+   },
+   "files": [
+    "draft_assets/drawon/bad3d2912fc8a9fbbdca391366766c01.npz",
+    "draft_assets/img_5ac44bef6023.png",
+    "draft_assets/img_7b53171557c1.png",
+    "last_run.json",
+    "pins_draft_L3_draft.mp4",
+    "pins_draft_L3_draft_contact_sheet.jpg",
+    "spend.json",
+    "storyboard_L3.json",
+    "verse_overlays_1920/verse_001_1.png",
+    "words.json"
+   ],
+   "hashes": {
+    "draft_assets/img_5ac44bef6023.png": "6ae955270e3966371e901cbf1367deba68cf0d2cb3a0fe5bd53aa360c5af41fd",
+    "draft_assets/img_7b53171557c1.png": "52590b94648b86e9b8f4b26185b21b268c9089c39c89e4dc2434af521d3ddbcb",
+    "pins_draft_L3_draft_contact_sheet.jpg": "319c3d0970a0237ac204bd8fb6c14212a170852f051f02cbbad4ee80196df823",
+    "spend.json": "b8151889d136c55585e3a8edbebc8d6e93625eb6af4b5295d9ea7f5dfadff727",
+    "storyboard_L3.json": "1e9f56d67b95a0415f161c6857b05d37e1a00284e37c5b47e7f383af2cdffc92",
+    "verse_overlays_1920/verse_001_1.png": "bf2ea8033c17a750c4db2bda0626c2897213406db82d1ec9cc81a3610bfb1484",
+    "words.json": "f75b90a63135b83f12343ba0bde1a97e2ace0490c2ff0b578e853fa3ccf32570"
+   },
+   "last_run": {
+    "animated": 0,
+    "clip_failures": [],
+    "contact_sheet": "pins_draft_L3_draft_contact_sheet.jpg",
+    "estimate": 0.0,
+    "image_failures": [],
+    "layers": {
+     "beat_seconds": 12,
+     "callouts": true,
+     "camera": 0.1,
+     "captions": false,
+     "cards": true,
+     "chapters": true,
+     "ink_in": true,
+     "motion_share": 0.0,
+     "progress": true
+    },
+    "level": 3,
+    "shots": 2,
+    "spent": 0.0,
+    "storyboard": "storyboard_L3.json",
+    "video": "pins_draft_L3_draft.mp4",
+    "work": "."
+   },
+   "rendered": {
+    "frames": 492,
+    "sha256": "4bcad191146944cd113a896e1d98dfd2e33b34f9b11b8e23539346edc45c9f52"
+   },
+   "report": [
+    "",
+    "Studio: pins_draft  \u00b7  0.3 min from 0.0 min  \u00b7  level 3 (picture every 12 seconds, plus info cards (lists, timelines, definitions))",
+    "  2 shots (0 animated), 2 chapters, 1 scripture readings, 1 info cards, 1 key phrases",
+    "  To generate now: 2 pictures ($0.00) + 0s of animation ($0.00)  =  $0.00.  Already made and reused: 0 pictures, 0 clips.",
+    "  Spent so far on this clip: $0.00.  Budget for this stretch: $200.00 ($200 per full program, pro-rated).",
+    "  Key phrases: 1 will be shown, 0 dropped.",
+    "  Pictures are drawn on, item by item.",
+    "",
+    "  Video:          <work>/pins_draft_L3_draft.mp4",
+    "  Contact sheet:  <work>/pins_draft_L3_draft_contact_sheet.jpg   (send this one image to Claude for feedback)",
+    "  Storyboard:     <work>/storyboard_L3.json   (edit a scene, run again, and only that picture is redrawn)",
+    "  Total spent on this clip so far: $0.00"
+   ],
+   "spend": {
+    "clip_seconds": 0,
+    "images": 2,
+    "storyboards": 0,
+    "usd": 0.0
+   },
+   "storyboard": {
+    "beats": [
+     {
+      "card": null,
+      "first": 0,
+      "hero": true,
+      "key_phrase": "The first Christians knew the season",
+      "last": 2,
+      "motion": "The camera drifts.",
+      "scene": "Three clay jars and a basket of figs on a plain table."
+     },
+     {
+      "card": {
+       "items": [
+        {
+         "detail": "Abiding in the field",
+         "label": "Shepherds outdoors"
+        },
+        {
+         "detail": "Keeping watch",
+         "label": "At night"
+        }
+       ],
+       "title": "Not December",
+       "type": "list"
+      },
+      "first": 3,
+      "hero": false,
+      "key_phrase": "",
+      "last": 5,
+      "motion": "Sheep graze.",
+      "scene": "Two shepherds with a few sheep on a bare hillside."
+     }
+    ],
+    "chapters": [
+     {
+      "first": 0,
+      "title": "A loaded question"
+     },
+     {
+      "first": 3,
+      "title": "Out in the field"
+     }
+    ],
+    "readings": [
+     {
+      "first": 3,
+      "last": 3,
+      "reference": "Luke 2:8",
+      "text": "And there were in the same country shepherds abiding in the field.",
+      "version": "KJV"
+     }
+    ],
+    "title": "Pins draft"
+   }
+  }
+ }
+}

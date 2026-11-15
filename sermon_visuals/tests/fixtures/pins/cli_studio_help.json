@@ -1,0 +1,27 @@
+{
+ "env": {
+  "python": "3.12"
+ },
+ "help": [
+  "usage: sermon-visuals studio [-h] [--level {1,2,3,4,5}] [--minutes MINUTES] [--start START]",
+  "                             [--draft] [--preview] [--plan-only] [--replan] [--redraw BEATS]",
+  "                             [--yes]",
+  "                             stem",
+  "",
+  "positional arguments:",
+  "  stem                 program name, e.g. about_christmas",
+  "",
+  "options:",
+  "  -h, --help           show this help message and exit",
+  "  --level {1,2,3,4,5}  visual intensity; default from config",
+  "  --minutes MINUTES    render only this many minutes (start with 5)",
+  "  --start START        minute to start from (default 0)",
+  "  --draft              free placeholder pictures, to check pacing before paying for art",
+  "  --preview            half-size render, about 3x faster",
+  "  --plan-only          make the storyboard and the cost estimate, then stop",
+  "  --replan             discard the saved storyboard for this level and make a new one",
+  "  --redraw BEATS       draw these beats' pictures again, e.g. --redraw 5,17 (priced and asked",
+  "                       first; old pictures are kept)",
+  "  --yes                skip the spend confirmation"
+ ]
+}

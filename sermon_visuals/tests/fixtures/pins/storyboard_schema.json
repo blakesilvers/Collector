@@ -1,0 +1,11 @@
+{
+ "env": {
+  "pydantic": "2.13.4"
+ },
+ "schemas": {
+  "Beat": "4e328d275ef8fbe88990d37f2308bb044a273392786b37a5bebc8de094fa1c58",
+  "Storyboard": "632ece397cbd25718170f5ba462d882d48fdbfd36e1455352fa8fb2c82aaf809",
+  "WhiteboardBeat": "f4c166cc25dca9065be7bab3ff2c82830fbeae6ddcde694a9dfa2a43ccb18a06",
+  "WhiteboardStoryboard": "843d33adc4f9a08b3e5cd279c360129d57c2286c12408a8da00eebdaa0d7e4a5"
+ }
+}

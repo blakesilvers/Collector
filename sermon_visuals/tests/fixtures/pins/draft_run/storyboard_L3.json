@@ -1,0 +1,55 @@
+{
+  "title": "Pins draft",
+  "chapters": [
+    {
+      "first": 0,
+      "title": "A loaded question"
+    },
+    {
+      "first": 3,
+      "title": "Out in the field"
+    }
+  ],
+  "beats": [
+    {
+      "first": 0,
+      "last": 2,
+      "scene": "Three clay jars and a basket of figs on a plain table.",
+      "motion": "The camera drifts.",
+      "hero": true,
+      "key_phrase": "The first Christians knew the season",
+      "card": null
+    },
+    {
+      "first": 3,
+      "last": 5,
+      "scene": "Two shepherds with a few sheep on a bare hillside.",
+      "motion": "Sheep graze.",
+      "hero": false,
+      "key_phrase": "",
+      "card": {
+        "type": "list",
+        "title": "Not December",
+        "items": [
+          {
+            "label": "Shepherds outdoors",
+            "detail": "Abiding in the field"
+          },
+          {
+            "label": "At night",
+            "detail": "Keeping watch"
+          }
+        ]
+      }
+    }
+  ],
+  "readings": [
+    {
+      "first": 3,
+      "last": 3,
+      "reference": "Luke 2:8",
+      "version": "KJV",
+      "text": "And there were in the same country shepherds abiding in the field."
+    }
+  ]
+}
