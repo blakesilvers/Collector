@@ -987,6 +987,7 @@ class _Ctx:
     notes: list[str] = field(default_factory=list)
     drops: list[Drop] = field(default_factory=list)
     gone: dict[str, str] = field(default_factory=dict)  # dropped id -> reason
+    emptied: set[str] = field(default_factory=set)  # boards that had elements and lost them all
 
     def __post_init__(self):
         self.by_id = {s.id: s for s in self.sentences}
@@ -1146,8 +1147,14 @@ def _label_window_ok(ctx: _Ctx, first: int, last: int, sent: Sentence) -> str | 
                       key=lambda w: (not (sent.first <= w[0] and w[1] <= sent.last), abs((w[0] + w[1]) / 2 - centre)))
 
     def kind_of(tokens: list[str | None]) -> str | None | bool:
-        pattern = re.compile(r"(?<![a-z0-9'])" + " ?".join(re.escape(t) if t else r"[a-z0-9']+" for t in tokens)
-                             + r"(?![a-z0-9'])")
+        # As attribution._pattern (a space may be missing in the transcript), except next to the one free word,
+        # where the space is required so the free word cannot complete the label's word ("eyewitness" + "es").
+        body = ""
+        for i, t in enumerate(tokens):
+            if i:
+                body += " " if t is None or tokens[i - 1] is None else " ?"
+            body += re.escape(t) if t else r"[a-z0-9']+"
+        pattern = re.compile(r"(?<![a-z0-9'])" + body + r"(?![a-z0-9'])")
         his, other = False, None
         for span in ctx.spans:
             if pattern.search(attribution.normalize(span.text)):
@@ -1386,7 +1393,8 @@ def _element_problem(ctx: _Ctx, board: ResolvedBoard, e: BoardElement, stands: d
             if not _covered(stands.get(ref, set()), target, ranges):
                 return f"{ref} is not about anything named in the words of {target.id}"
     elif isinstance(e, CounterElement):
-        why = _referent_problem(board, e, e.counts, ("picture",), "counted picture")
+        # "three jars": the number comes before the noun, so the counted picture may still be drawing (LINK_LEAD)
+        why = _referent_problem(board, e, e.counts, ("picture",), "counted picture", lead=True)
         if why:
             return why
         if not any(n.kind in ("group", "object") and abs(n.word_first - e.anchor_index) <= COUNTER_REACH
@@ -1527,16 +1535,16 @@ def _clash(ctx: _Ctx, board: ResolvedBoard) -> tuple[BoardElement, str] | None:
             if not pair:
                 lose = min((a, b), key=lambda x: (_priority(x), -els.index(x)))
                 return lose, f'it lands on the same word ("{ctx.words[a.anchor_index].w}") as {(b if lose is a else a).id}'
-    for i, a in enumerate(els):
-        near = [x for x in els[i:] if x.anchor_time - a.anchor_time < NEAR_SECONDS]
-        if len(near) < 3:
-            continue
-        spans = {x.id: _draw_window(x, ctx.words) for x in near}
-        unit = {x.id: (x.names if isinstance(x, LabelElement) and x.names in spans else x.id) for x in near}
-        for t in sorted({s for s, _ in spans.values()}):
+    spans = {x.id: _draw_window(x, ctx.words) for x in els}
+    unit = {x.id: (x.names if isinstance(x, LabelElement) and x.names in spans else x.id) for x in els}
+    for i, b in enumerate(els):
+        if not any(0 <= b.anchor_time - a.anchor_time < NEAR_SECONDS for a in els[:i]):
+            continue  # only an element landing close after another needs its room checked
+        b0, b1 = spans[b.id]
+        for t in sorted({b0} | {s for s, _ in spans.values() if b0 <= s < b1}):
             live = {unit[x] for x, (s, e) in spans.items() if s <= t < e}
             if len(live) > 2:
-                cands = [x for x in near if unit[x.id] in live]
+                cands = [x for x in els if unit[x.id] in live]
                 lose = min(cands, key=lambda x: (_priority(x), -els.index(x)))
                 return lose, "no room to draw it on its word: too many items land at once"
     return None
@@ -1729,36 +1737,50 @@ def _resolve_window(ctx: _Ctx, window: Window, bp: BoardPlan, chapters: list[int
             board_at(got.anchor_index).elements.append(got)
     for b in boards:
         b.elements.sort(key=lambda e: (e.anchor_index, 0 if not isinstance(e, LabelElement) else 1))
+        had = bool(b.elements)
+        shown: set[str] = set()
+        for e in list(b.elements):  # step 4: the same words twice on one board are dropped the second time
+            if isinstance(e, LabelElement):
+                key = level_plan._norm(e.text)
+                if key in shown:
+                    _drop_element(ctx, b, e, "the same words are already on this board")
+                shown.add(key)
         _settle(ctx, b)
+        if had and not b.elements:
+            ctx.emptied.add(b.id)
         _one_emphasis(ctx, b)
     return boards
 
 
-def _merge_empty(ctx: _Ctx, boards: list[ResolvedBoard]) -> list[ResolvedBoard]:
-    """Everything on a board dropped: the board merges into its neighbour in the same window."""
+def _merge_empty(ctx: _Ctx, boards: list[ResolvedBoard], chapters: set[int]) -> list[ResolvedBoard]:
+    """Everything on a board dropped (section 8): the board merges into its neighbour in the same window, the
+    previous one, or the next one for a window's first board. A board that starts a chapter is kept, and so is a
+    board the planner left empty (the just-in-time clear keeps the previous board up)."""
+    def absorb(into: ResolvedBoard, b: ResolvedBoard) -> None:
+        if into.first > b.first:
+            into.first, into.word_first, into.start = b.first, b.word_first, b.start
+        else:
+            into.last, into.word_last, into.end = b.last, b.word_last, b.end
+        into.entities = sorted(into.entities + b.entities, key=lambda x: x.word_first)
+        into.claims = sorted(into.claims + b.claims, key=lambda x: x.word_first)
+        into.relations = sorted(into.relations + b.relations, key=lambda x: x.word_first)
+        into.readings = sorted(into.readings + b.readings)
+        into.last_reading_end = max((e for _, e in into.readings), default=None)
+        into.dropped += b.dropped
+        ctx.notes.append(f"Board {b.id} had nothing left on it and was merged into {into.id}.")
+
     out: list[ResolvedBoard] = []
-    for b in boards:
-        prev = out[-1] if out else None
-        if not b.elements and prev is not None and prev.window == b.window:
-            prev.last, prev.word_last, prev.end = b.last, b.word_last, b.end
-            prev.entities += b.entities
-            prev.claims += b.claims
-            prev.relations += b.relations
-            prev.readings += b.readings
-            prev.last_reading_end = max((e for _, e in prev.readings), default=None)
-            prev.dropped += b.dropped
-            ctx.notes.append(f"Board {b.id} had nothing left on it and was merged into {prev.id}.")
-            continue
+    for i, b in enumerate(boards):
+        if b.id in ctx.emptied and not b.elements and b.first not in chapters:
+            prev = out[-1] if out else None
+            nxt = boards[i + 1] if i + 1 < len(boards) else None
+            if prev is not None and prev.window == b.window:
+                absorb(prev, b)
+                continue
+            if nxt is not None and nxt.window == b.window and nxt.first not in chapters:
+                absorb(nxt, b)
+                continue
         out.append(b)
-    if out and not out[0].elements and len(out) > 1 and out[1].window == out[0].window:
-        first, second = out[0], out[1]
-        second.first, second.word_first, second.start = first.first, first.word_first, first.start
-        second.entities = first.entities + second.entities
-        second.claims = first.claims + second.claims
-        second.relations = first.relations + second.relations
-        second.readings = first.readings + second.readings
-        ctx.notes.append(f"Board {first.id} had nothing left on it and was merged into {second.id}.")
-        out = out[1:]
     return out
 
 
@@ -1786,7 +1808,7 @@ def resolve_and_check(plan, words: list[Word], sentences: list[Sentence], readin
     for window, bp in pairs:
         boards += _resolve_window(ctx, window, bp, [c["first"] for c in chapters])
     _puffs(ctx, boards)
-    boards = _merge_empty(ctx, boards)
+    boards = _merge_empty(ctx, boards, {c["first"] for c in chapters})
     for b in boards:
         a, z = b.start, b.end
         if any(not (a <= e.anchor_time <= z + 1e-6) for e in b.elements):
@@ -1826,12 +1848,21 @@ def apply_change(plan: ResolvedPlan, request: ChangeRequest, words: list[Word] |
     board = next((b for b in new.boards if b.id == request.board), None)
     if board is None:
         raise KeyError(f"no board {request.board}")
-    el = board.element(request.element)
-    if el is None:
-        return new
+    # Read by attribute, so layout's own request shape (kind / before / drops) works as well as ChangeRequest.
     action = getattr(request, "action", None) or getattr(request, "kind", "")
+    reason = getattr(request, "reason", "") or ""
+    targets = list(getattr(request, "drops", None) or [])
+    one = getattr(request, "element", None) or getattr(request, "before", None)
+    if one and one not in targets:
+        targets.insert(0, one)
+    el = board.element(targets[0]) if targets else None
+    if el is None and action != "drop":
+        return new
     if action == "drop":
-        _drop_element(ctx, board, el, request.reason or "the layout could not fit it")
+        for eid in targets:
+            x = board.element(eid)
+            if x is not None:
+                _drop_element(ctx, board, x, reason or "the layout could not fit it")
         close(ctx, board)
     elif action == "split":
         cut = el.sentence  # first sentence of the second part
@@ -1848,7 +1879,7 @@ def apply_change(plan: ResolvedPlan, request: ChangeRequest, words: list[Word] |
             pics_b = any(e.kind == "picture" and e.anchor_index >= lo for e in board.elements)
             ok = min(a, z) >= settings.min_board_seconds and pics_a and pics_b
         if not ok:
-            _drop_element(ctx, board, el, request.reason or "the layout could not fit it and the board could not be split")
+            _drop_element(ctx, board, el, reason or "the layout could not fit it and the board could not be split")
             close(ctx, board)
         else:
             second = ResolvedBoard(id=board.id + ".2", window=board.window, first=cut, last=board.last,
@@ -1876,6 +1907,12 @@ def apply_change(plan: ResolvedPlan, request: ChangeRequest, words: list[Word] |
     for d in ctx.drops:
         new.notes.append(f"After layout: {d}")
     return new
+
+
+def parts_of(p: ResolvedPlan, board_id: str) -> list[ResolvedBoard]:
+    """The board `board_id` after apply_change: itself, or the parts it was split into (ids "<id>.1", "<id>.2"),
+    in order; empty if it was merged away."""
+    return [b for b in p.boards if b.id == board_id or b.id.startswith(board_id + ".")]
 
 
 # ======================================================================================================== numbers (9.1)
