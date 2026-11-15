@@ -446,6 +446,24 @@ def test_strike_needs_a_denied_thing_named_after_the_negation():
     assert 'kind "negation"' in drops["w1.e6"]
 
 
+def test_strike_only_on_the_thing_his_negation_denies():
+    """"while he was not an eyewitness of all the events": he denies being an eyewitness, not the events. A strike
+    on the eyewitness is allowed; a strike on "the events" (6 words after "not", with a noun and "of" between) is
+    dropped."""
+    words, sents = synth("While he was not an eyewitness of all the events he wrote it down.", step=0.7)
+    ents = [{"id": "n1", "sentence": 0, "words": "an eyewitness", "kind": "person"},
+            {"id": "n2", "sentence": 0, "words": "the events", "kind": "object"}]
+    claims = [{"id": "c1", "sentence": 0, "words": "he was not an eyewitness of all the events", "gist": "",
+               "kind": "negation", "main": True}]
+    els = [{"id": "e1", "kind": "picture", "shows": "n1", "sentence": 0, "anchor": "eyewitness", "subject": "a man"},
+           {"id": "e2", "kind": "strike", "shows": "c1", "sentence": 0, "anchor": "of", "strikes": "e1"},
+           {"id": "e3", "kind": "picture", "shows": "n2", "sentence": 0, "anchor": "events", "subject": "a busy street"},
+           {"id": "e4", "kind": "strike", "shows": "c1", "sentence": 0, "anchor": "wrote", "strikes": "e3"}]
+    p, drops = run_synth(words, sents, [board(0, 0, ents, claims, (), (), els)])
+    assert "w1.e2" in kept(p) and "w1.e3" in kept(p)
+    assert "w1.e4" not in kept(p) and "not clearly what he denies" in drops["w1.e4"]
+
+
 def test_counter_rules():
     words, sents = synth("There were three jars on the shelf.", "And there were 120 people.")
     ents = [{"id": "n1", "sentence": 0, "words": "three jars", "kind": "object"},

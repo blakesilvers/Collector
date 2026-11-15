@@ -361,6 +361,34 @@ def test_ensure_items_makes_a_sheet_and_reuses_the_library_next_time(cfg, tmp_pa
     assert len(prov.calls) == 1 and all(v.source == "cached" for v in res2.values())
 
 
+@dataclass
+class VPic(Pic):
+    variant: int = 0
+
+
+def test_same_subject_and_drawing_is_one_drawing_unless_variants_are_asked_for(cfg, tmp_path: Path):
+    """The mock's three scrolls: without variant numbers the same drawing is shown three times on purpose (one item,
+    one request); with variant 1, 2, 3 they are three distinct items, the first being the plain drawing."""
+    scroll = ("rolled scroll tied with cord", "A single rolled scroll tied with a cord, lying on its side.")
+    L = lib.Library(tmp_path / "lib", "sk")
+    same = [VPic(f"s{i}", *scroll) for i in range(3)]
+    varied = [VPic(f"s{i}", *scroll, variant=i + 1) for i in range(3)]
+    assert lib.estimate_items(same, L, 6, 0.10).new_items == 1
+    assert lib.estimate_items(varied, L, 6, 0.10).new_items == 3
+    assert lib.variant_drawing(scroll[1], 0) == lib.variant_drawing(scroll[1], 1) == scroll[1]
+    assert "Version 3" in lib.variant_drawing(scroll[1], 3)
+
+    prov = ScriptedProvider(draft_answer)
+    res = lib.ensure_items(cfg, varied, prov, Ledger(tmp_path / "spend.json"), budget_left=1.0, sheet_size=6,
+                           image_usd=0.10, library=lib.Library(tmp_path / "lib2", "sk"))
+    assert len({v.key for v in res.values()}) == 3 and len(prov.calls) == 1   # three cells of one sheet
+    assert prov.calls[0][0].count("rolled scroll tied with cord") == 3 and "Version 2" in prov.calls[0][0]
+    again = lib.ensure_items(cfg, same, prov, Ledger(tmp_path / "spend.json"), budget_left=1.0, sheet_size=6,
+                             image_usd=0.10, library=lib.Library(tmp_path / "lib2", "sk"))
+    assert len({v.key for v in again.values()}) == 1 and again["s0"].key == res["s0"].key   # variant 1 = plain
+    assert len(prov.calls) == 1   # nothing new was asked for
+
+
 def test_failed_cell_is_redrawn_alone_once_and_every_attempt_is_counted(cfg, tmp_path: Path):
     ledger = Ledger(tmp_path / "spend.json")
 

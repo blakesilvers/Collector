@@ -94,6 +94,9 @@ class ElementSpec(BaseModel):
     size: Size = "medium"
     group: str = Field(default="", description="Pictures that form a set and sit together share a group name.")
     puff: bool = Field(default=False, description="Picture appears under a drawn puff (countable objects only, at most one per board).")
+    variant: int = Field(default=0, description="Picture: 0 = the one drawing of this subject and drawing text, reused "
+                         "on purpose wherever they repeat; 1, 2, 3... = distinct drawings of the same thing side by side "
+                         "(three different scrolls).")
     words: str = Field(default="", description="Label: 1 to 6 of his consecutive words in that sentence, copied exactly.")
     names: str = Field(default="", description="Label: id of the picture or counter it names, or empty for a free label.")
     emphasis: bool = Field(default=False, description="Label: orange underline (at most one per board).")
@@ -189,6 +192,7 @@ class PictureElement(BoardElement):
     size: str = "medium"
     group: str = ""
     puff: bool = False
+    variant: int = 0   # 0/1: the one drawing of subject + drawing text; 2, 3...: a distinct drawing of the same thing
 
 
 @dataclass(kw_only=True)
@@ -417,7 +421,9 @@ Work in order for each board:
    shows = "aesthetic".
    - picture: a single self-contained thing or a small group, drawn on white with no background or setting.
      People are simple generic figures. Reuse a library item by name whenever one fits. A picture lands where
-     he names what it shows, or within a sentence of it.
+     he names what it shows, or within a sentence of it. Pictures with the same subject and drawing text are one
+     drawing, shown again wherever they repeat (on purpose: the same scroll every time); when several of the same
+     thing stand side by side and should look different (three scrolls in a row), give them variant 1, 2, 3.
    - label: only his exact words (1 to 6 consecutive words of that sentence), or the words of scripture he reads
      when used outside the reading itself; never a heading, title or summary of yours. No label during a reading:
      the scripture band already shows those words. A label may name the picture it sits under. At most one
@@ -902,6 +908,15 @@ passover pentecost tabernacles trumpets atonement unleavened firstfruits purim h
 """.split())
 NEGATIONS = frozenset({"not", "no", "never", "nor", "neither", "nothing", "nobody", "none", "without"})
 QUANTIFIERS = frozenset({"all", "every", "many", "only", "always", "everyone", "everything", "each", "much"})
+# The only words that may stand between a negation word and the thing a strike crosses out ("not in a palace",
+# "wasn't even the right month"): articles, possessives and demonstratives, prepositions of place or time, a few
+# fillers and auxiliaries. Any other word (a noun, a verb, "of") means the negation may be about something else.
+STRIKE_GAP_WORDS = frozenset("""
+a an the this that these those his her its their my our your
+in at on into inside within during to from
+even just exactly really actually quite
+be been being have
+""".split())
 
 ROLES = {
     "source_flow": {"from", "to"}, "sequence": {"step"}, "contrast": {"side_a", "side_b"}, "list": {"item"},
@@ -1245,7 +1260,7 @@ def _resolve_element(ctx: _Ctx, window: Window, e: ElementSpec, tag: str) -> Boa
         if hit:
             return f'"{hit}" is Christmas or church imagery, or on the avoid list'
         return PictureElement(**at, subject=e.subject.strip(), drawing=e.drawing.strip(), reuse=e.reuse.strip(),
-                              size=e.size, group=e.group.strip(), puff=e.puff)
+                              size=e.size, group=e.group.strip(), puff=e.puff, variant=max(0, int(e.variant)))
     if e.kind in ("arrow", "line"):
         return ConnectorElement(**at, source=_gid(tag, e.source), target=_gid(tag, e.target))
     if e.kind in ("bracket", "brace", "timeline"):
@@ -1331,11 +1346,16 @@ def _referent_problem(board: ResolvedBoard, e: BoardElement, ref: str, kinds: tu
 
 def _strike_problem(board: ResolvedBoard, e: StrikeElement, claim: ResolvedClaim, stands: dict[str, set[str]],
                     words: list[str]) -> str | None:
-    """The struck element must stand for an entity named inside the negation claim, after a negation word and within
-    STRIKE_REACH words of it; a negated quantifier ("not all") never licenses a strike. `words` are the normalised
-    words of the claim's range, by index."""
+    """The struck element must stand for an entity named inside the negation claim, as the very thing his negation
+    word denies: the nearest negation word before it (within STRIKE_REACH words), with nothing between the two but
+    articles, possessives, a few prepositions of place and a few fillers (STRIKE_GAP_WORDS). "Not in a palace" and
+    "not a palace" license striking the palace; "not an eyewitness of all the events" licenses striking the
+    eyewitness but never "the events" (a noun and "of" stand between). A negated quantifier ("not all") never
+    licenses a strike. When unsure, the strike is dropped. `words` are the normalised words of the claim's range, by
+    index."""
     ents = {n.id: n for n in board.entities}
-    for nid in stands.get(e.strikes, set()) & ents.keys():
+    problem = "the struck element is not something he denies (named just after his negation word)"
+    for nid in sorted(stands.get(e.strikes, set()) & ents.keys()):
         n = ents[nid]
         if not (claim.word_first <= n.word_first and n.word_last <= claim.word_last):
             continue
@@ -1344,9 +1364,16 @@ def _strike_problem(board: ResolvedBoard, e: StrikeElement, claim: ResolvedClaim
             if w in NEGATIONS or w.endswith("n't"):
                 after = words[i - claim.word_first + 1] if i + 1 <= claim.word_last else ""
                 if after in QUANTIFIERS:
-                    return f'"{w} {after}" negates a quantity, which never licenses a strike'
-                return None
-    return "the struck element is not something he denies (named just after his negation word)"
+                    problem = f'"{w} {after}" negates a quantity, which never licenses a strike'
+                    break
+                between = [words[k - claim.word_first] for k in range(i + 1, n.word_first)]
+                if all(t in STRIKE_GAP_WORDS for t in between if t):
+                    return None
+                gap = " ".join(t for t in between if t)
+                problem = (f'"{gap}" stands between "{w}" and the struck thing, so it is not clearly what he denies '
+                           "(when unsure, no strike)")
+                break  # only the nearest negation word decides
+    return problem
 
 
 def _element_problem(ctx: _Ctx, board: ResolvedBoard, e: BoardElement, stands: dict[str, set[str]]) -> str | None:

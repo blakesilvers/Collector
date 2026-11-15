@@ -32,9 +32,9 @@
    ],
    "elements": [
     {"id": "e1", "kind": "picture", "shows": "c1", "role": "to", "sentence": 48, "anchor": "he", "nth": 2, "subject": "standing man holding a rolled scroll", "drawing": "A simple standing man in a plain robe, full figure, holding a rolled scroll at his side, on plain white.", "size": "large"},
-    {"id": "e2", "kind": "picture", "shows": "c2", "role": "item", "sentence": 48, "anchor": "systematically", "subject": "rolled scroll tied with cord", "drawing": "A single rolled scroll tied with a cord, lying on its side.", "size": "small", "group": "scrolls"},
-    {"id": "e3", "kind": "picture", "shows": "c2", "role": "item", "sentence": 48, "anchor": "collected", "subject": "rolled scroll tied with cord", "drawing": "A single rolled scroll tied with a cord, lying on its side.", "size": "small", "group": "scrolls"},
-    {"id": "e4", "kind": "picture", "shows": "c3", "role": "item", "sentence": 48, "anchor": "set", "subject": "rolled scroll tied with cord", "drawing": "A single rolled scroll tied with a cord, lying on its side.", "size": "small", "group": "scrolls", "puff": true},
+    {"id": "e2", "kind": "picture", "shows": "c2", "role": "item", "sentence": 48, "anchor": "systematically", "subject": "rolled scroll tied with cord", "drawing": "A single rolled scroll tied with a cord, lying on its side.", "size": "small", "variant": 1, "group": "scrolls"},
+    {"id": "e3", "kind": "picture", "shows": "c2", "role": "item", "sentence": 48, "anchor": "collected", "subject": "rolled scroll tied with cord", "drawing": "A single rolled scroll tied with a cord, lying on its side.", "size": "small", "variant": 2, "group": "scrolls"},
+    {"id": "e4", "kind": "picture", "shows": "c3", "role": "item", "sentence": 48, "anchor": "set", "subject": "rolled scroll tied with cord", "drawing": "A single rolled scroll tied with a cord, lying on its side.", "size": "small", "variant": 3, "group": "scrolls", "puff": true},
     {"id": "e5", "kind": "label", "shows": "c3", "sentence": 48, "anchor": "in", "words": "in order"},
     {"id": "e6", "kind": "bracket", "shows": "r2", "sentence": 48, "anchor": "order", "spans": ["e2", "e3", "e4"]},
     {"id": "e7", "kind": "label", "shows": "n1", "sentence": 49, "anchor": "Luke", "words": "Luke", "names": "e1"},

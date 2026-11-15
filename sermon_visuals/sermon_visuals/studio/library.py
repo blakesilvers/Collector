@@ -107,6 +107,18 @@ def item_key(subject: str, drawing: str, skey: str) -> str:
     return _hash(normalise_subject(subject), re.sub(r"\s+", " ", (drawing or "").strip()), skey)
 
 
+def variant_drawing(drawing: str, variant: int) -> str:
+    """The drawing text a picture is made and kept under. Pictures with the same subject and drawing text are one
+    library item, reused on purpose (the same scroll every time). A planner that wants several of the same thing to
+    look different side by side gives them variant 1, 2, 3...: variant 0 or 1 is the plain drawing (so it can reuse
+    the one already made), and 2 and up each become an item of their own, asked to differ a little."""
+    drawing = (drawing or "").strip()
+    n = int(variant or 0)
+    if n <= 1:
+        return drawing
+    return f"{drawing} (Version {n} of this drawing: the same thing, drawn a little differently from the others.)".strip()
+
+
 def _tokens(text: str) -> list[str]:
     return re.findall(r"[a-z]+|\d+", (text or "").lower())
 
@@ -742,6 +754,7 @@ def _needs(elements: Iterable[Any], library: Library, sheet_size: int) -> _Needs
         if not subject and not drawing:
             dropped[eid] = "the picture has no subject or drawing text"
             continue
+        drawing = variant_drawing(drawing, _get(e, "variant", 0) or 0)
         key = item_key(subject or drawing, drawing, library.style_key)
         hit = library.usable(key)
         if hit is not None:
