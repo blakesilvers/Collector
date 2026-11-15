@@ -10,6 +10,7 @@ from __future__ import annotations
 import random
 from dataclasses import dataclass, field
 
+import numpy as np
 import pytest
 
 from sermon_visuals.studio import board_layout as bl
@@ -119,7 +120,8 @@ def test_mock_board_lays_out_cleanly_with_no_band():
     assert set(lay.marks) == {"order_bracket", "delivered_arrow", "seen_brace", "so_arrow"}
     assert lay.dropped == []
     assert lay.template == "lead column"          # the mock's own arrangement: Luke in a full-height left column
-    assert lay.scale == 1.0
+    # (was == 1.0: a board with room to spare now grows past 1.0 instead of leaving the page empty, owner's point 1)
+    assert lay.scale >= 1.0
     # labels sit under what they name
     for lab, pic in (("label_luke", "luke"), ("label_eyewitnesses", "group"), ("label_120", "crowd"),
                      ("label_records", "records")):
@@ -140,23 +142,33 @@ def test_mock_board_with_the_real_luke_band_keeps_early_items_above_it():
     assert_sound(lay)
     assert lay.band_zone_top == int(LUKE_BAND_TOP - 0.025 * H)
     early = {k for k, p in lay.elements.items() if p.early}
-    # the eyewitnesses group lands during the reading, and its label after it: the whole block is early
-    assert {"luke", "group", "label_eyewitnesses", "scroll_a"} <= early
-    assert "records" not in early
+    # the eyewitnesses group lands during the reading, so it stays above the band; its label is said after the
+    # reading has ended, so it may sit in the band's area (it used to be early with its group: owner's point 2)
+    assert {"luke", "group", "scroll_a"} <= early
+    assert "label_eyewitnesses" not in early and "records" not in early
     assert all(p.box[3] <= lay.band_zone_top for k, p in lay.elements.items() if k in early)
     assert lay.marks["delivered_arrow"].early and not lay.marks["so_arrow"].early
-    assert lay.scale < 1.0                         # the band costs room
+    # (was < 1.0, "the band costs room": with only what is on screen during the reading kept above the band, the
+    # mock fits at full size, owner's target)
+    assert lay.scale >= 1.0
 
 
 def test_mock_board_with_its_two_patterns():
+    # the templates themselves (pattern_fallback=False: before point 3 this was the default)
     lay = bl.layout(mock_board(patterns=True), MOCK_ITEMS, W, H, band_top=LUKE_BAND_TOP,
-                    last_reading_end=LUKE_1_2[1])
+                    last_reading_end=LUKE_1_2[1], pattern_fallback=False)
     assert_sound(lay, free_order=False)
     regions = {p.region for p in lay.elements.values()}
     assert {"source_flow#1", "list#2", "free"} <= regions
     assert lay.elements["luke"].region == "source_flow#1"
     assert lay.elements["scroll_a"].region == "list#2"
     assert bl.reading_order(lay, regions=("list",)) == []
+    # by default the patterns would make the board smaller than the free layout, so the free layout is used
+    auto = bl.layout(mock_board(patterns=True), MOCK_ITEMS, W, H, band_top=LUKE_BAND_TOP,
+                     last_reading_end=LUKE_1_2[1])
+    assert_sound(auto)
+    assert lay.scale < auto.scale
+    assert {p.region for p in auto.elements.values()} == {"free"}
 
 
 def test_layout_is_deterministic_and_round_trips_through_json():
@@ -378,7 +390,9 @@ def test_each_pattern_template_with_2_to_8_items(ptype, n):
     if ptype == "definition":
         roles = ["term", "meaning"] + [""] * (n - 2)
     board = _pattern_board(ptype, n, roles, extra_aesthetic=1)
-    lay = bl.layout(board, {}, W, H, measure=fixed_measure)
+    # the template itself, even where it would make the board smaller than the free layout (point 3's fallback is
+    # tested on its own below)
+    lay = bl.layout(board, {}, W, H, measure=fixed_measure, pattern_fallback=False)
     assert isinstance(lay, Layout), lay
     assert bl.problems(lay) == []
     assert lay.elements["a0"].region == "free"           # aesthetic items never take a template slot
@@ -406,7 +420,7 @@ def test_two_pattern_board():
            E("arr", "arrow", 6, 6.0, shows="r1", source="a", target="b")]
     board = ResolvedBoard("b", 0, 30, els, [Pattern("source_flow", ["x1", "x2"], ["r1"]),
                                             Pattern("contrast", ["y1", "y2"], ["r2"])])
-    lay = bl.layout(board, {}, W, H)
+    lay = bl.layout(board, {}, W, H, pattern_fallback=False)     # the two regions themselves
     assert isinstance(lay, Layout)
     assert bl.problems(lay) == []
     assert lay.elements["a"].region == "source_flow#1" and lay.elements["c"].region == "contrast#2"
@@ -531,3 +545,247 @@ def test_random_boards_are_sound(seed):
     again = bl.layout(board, items, *size, band_top=band, last_reading_end=end, measure=fixed_measure,
                       allow_changes=False)
     assert again.to_dict() == lay.to_dict()
+
+
+# ---------------------------------------------------------------- filling the page like the hand-placed mock
+# The real plan of the mock stretch (tests/fixtures/board/mock_plan.json, resolved as a run resolves it), with the
+# mock's seven pictures and the real Luke 1:2 band. One test (or more) per point the owner made on the first real
+# output: (1) pictures small and the board squeezed into the top; (2) nothing using the band's area once the reading
+# is over; (3) the plan's patterns shrinking the board; (4) "in order" far below its bracket; (5) arrows starting in
+# gaps and sweeping under rows.
+
+REAL_PICS = {"w1.e1": "luke", "w1.e2": "scroll_a", "w1.e3": "scroll_b", "w1.e4": "scroll_c", "w1.e8": "group",
+             "w1.e12": "crowd", "w1.e15": "records"}
+
+
+def real_board():
+    """(resolved board, items, when its last reading ends) of the fixture plan, via `board_plan.resolve_and_check`."""
+    import json
+    from pathlib import Path
+
+    from sermon_visuals import attribution
+    from sermon_visuals.studio import board_plan as B
+    from sermon_visuals.studio.plan import Reading, Word, sentences_from_words
+    fix = Path(__file__).parent / "fixtures" / "board"
+    words = [Word(**w) for w in json.loads((fix / "words.json").read_text(encoding="utf-8"))]
+    readings = [Reading(**r) for r in json.loads((fix / "readings.json").read_text(encoding="utf-8"))]
+    spans = attribution.split_transcript((fix / "transcript_excerpt.txt").read_text(encoding="utf-8"))
+    raw = json.loads((fix / "mock_plan.json").read_text(encoding="utf-8"))
+    plan, _ = B.resolve_and_check([(B.Window(1, 48, 53), B.BoardPlan.model_validate(raw))], words,
+                                  sentences_from_words(words), readings, spans)
+    board = plan.boards[0]
+    end = max(float(r["end"]) for r in plan.readings
+              if float(r["start"]) < board.end and float(r["end"]) > board.start)
+    return board, {k: MOCK_ITEMS[v] for k, v in REAL_PICS.items()}, end
+
+
+def real_layout(**kw):
+    board, items, end = real_board()
+    return bl.layout(board, items, W, H, band_top=LUKE_BAND_TOP, last_reading_end=end, **kw)
+
+
+def coverage(lay, y0: float, y1: float, ids=None) -> float:
+    """Share of the safe area's width x [y0, y1) covered by the boxes of placed pictures, labels and counters."""
+    sx0, _, sx1, _ = lay.safe
+    m = np.zeros((lay.height, lay.width), bool)
+    for p in lay.elements.values():
+        if ids is None or p.id in ids:
+            m[max(p.box[1], 0):p.box[3], max(p.box[0], 0):p.box[2]] = True
+    return float(m[int(y0):int(y1), sx0:sx1].mean())
+
+
+def thirds(lay) -> list[float]:
+    _, y0, _, y1 = lay.safe
+    h = (y1 - y0) / 3
+    return [coverage(lay, y0 + k * h, y0 + (k + 1) * h) for k in range(3)]
+
+
+def rows_used(lay) -> float:
+    """Share of the safe height with something on it."""
+    _, y0, _, y1 = lay.safe
+    used: set[int] = set()
+    for p in lay.elements.values():
+        used.update(range(max(p.box[1], y0), min(p.box[3], y1)))
+    return len(used) / (y1 - y0)
+
+
+def pic_h(lay, eid: str) -> int:
+    b = lay.elements[eid].box
+    return b[3] - b[1]
+
+
+def test_point1_pictures_near_the_mocks_sizes_and_the_whole_page_used():
+    # the hand mock: standing figure about 0.46 H, groups about 0.28 H, scrolls about 0.18 H, something in every third
+    cases = [(bl.layout(mock_board(), MOCK_ITEMS, W, H), ("luke", "group", "scroll_a")),
+             (real_layout(), ("w1.e1", "w1.e8", "w1.e2"))]
+    for lay, (luke, group, scroll) in cases:
+        assert_sound(lay)
+        assert lay.scale >= 1.0
+        assert pic_h(lay, luke) >= 0.40 * H
+        assert pic_h(lay, group) >= 0.25 * H
+        assert pic_h(lay, scroll) >= 0.16 * H
+        assert all(c >= 0.2 for c in thirds(lay)), thirds(lay)    # (first real output: about 0.07 in the bottom)
+        assert rows_used(lay) >= 0.88
+
+
+def test_point1_a_board_with_room_grows_rather_than_floating_small():
+    els = [E(f"p{i}", "picture", 2 * i, float(2 * i)) for i in range(4)]
+    els += [E(f"l{i}", "label", 2 * i + 1, 2 * i + 0.5, text="word", names=f"p{i}") for i in range(4)]
+    lay = bl.layout(ResolvedBoard("b", 0, 20, els), {f"p{i}": ItemShape(800, 600) for i in range(4)}, W, H,
+                    measure=fixed_measure)
+    assert_sound(lay)
+    assert lay.scale > 1.0
+    assert all(0.30 * H <= pic_h(lay, f"p{i}") <= bl.SIZE_CAP["medium"] * H + 1 for i in range(4))
+    assert rows_used(lay) >= 0.85
+    assert max(p.font_px for p in lay.elements.values() if p.kind == "label") <= round(bl.LETTER * H * bl.TEXT_MAX)
+
+
+def test_point2_what_comes_after_the_reading_uses_the_bands_area():
+    lay = real_layout()
+    assert_sound(lay)
+    zone = lay.band_zone_top
+    early = {k for k, p in lay.elements.items() if p.early}
+    late = set(lay.elements) - early
+    # while the band is up nothing is under it, and what is up is not squeezed into the top
+    assert all(p.box[3] <= zone for k, p in lay.elements.items() if k in early)
+    assert all(not m.early or all(y <= zone + 1 for path in m.paths for _, y in path) for m in lay.marks.values())
+    assert coverage(lay, lay.safe[1], zone, early) >= 0.2
+    # the eyewitnesses (on screen during Luke 1:2) stay above the band; their label and all that follows use its area
+    assert "w1.e8" in early and {"w1.e10", "w1.e12", "w1.e15", "w1.e16"} <= late
+    assert any(p.box[3] > zone + 0.05 * H for k, p in lay.elements.items() if k in late)
+    assert coverage(lay, zone, lay.safe[3]) >= 0.15          # (first real output: the band's area stayed empty)
+    assert rows_used(lay) >= 0.9                              # the finished board uses the full page
+
+
+def test_point2_late_rows_of_their_own_may_be_drawn_larger_to_fill_the_bands_area():
+    # seven items while a long band is up, one after it: the last sits alone in the band's area and is drawn larger
+    els = [E(f"p{i}", "picture", 2 * i, 1.0 + 5 * i) for i in range(8)]
+    els += [E(f"l{i}", "label", 2 * i + 1, 1.4 + 5 * i, text="word", names=f"p{i}") for i in range(8)]
+    items = {f"p{i}": ItemShape(800, 600) for i in range(8)}
+    lay = bl.layout(ResolvedBoard("b", 0, 45, els), items, W, H, band_top=round(0.52 * H), last_reading_end=30.0,
+                    measure=fixed_measure, allow_changes=False)
+    assert_sound(lay)
+    assert lay.elements["p6"].early and not lay.elements["p7"].early     # p6 starts drawing before the band goes
+    assert 1.2 * pic_h(lay, "p0") < pic_h(lay, "p7") <= bl.LATE_RATIO * pic_h(lay, "p0") + 2
+    assert lay.elements["l7"].font_px == lay.elements["l0"].font_px     # one size of lettering on the board
+    assert lay.elements["p7"].box[1] >= lay.band_zone_top                # in a row of its own, in the band's area
+
+
+@pytest.mark.parametrize("ptype", ["source_flow", "sequence", "contrast", "list", "part_whole", "count", "place",
+                                   "definition"])
+@pytest.mark.parametrize("n", [3, 5, 8])
+def test_point3_a_pattern_never_makes_the_board_smaller_than_the_free_layout(ptype, n):
+    roles = {"contrast": ["side_a" if i < n / 2 else "side_b" for i in range(n)],
+             "part_whole": ["whole"] + ["part"] * (n - 1),
+             "definition": ["term", "meaning"] + [""] * (n - 2)}.get(ptype)
+    board = _pattern_board(ptype, n, roles, extra_aesthetic=1)
+    lay = bl.layout(board, {}, W, H, measure=fixed_measure)
+    free = bl.layout(ResolvedBoard(board.id, board.start, board.end, board.elements), {}, W, H, measure=fixed_measure)
+    pat = bl.layout(board, {}, W, H, measure=fixed_measure, pattern_fallback=False)
+    assert bl.problems(lay) == []
+    assert lay.scale >= free.scale
+    if pat.scale < free.scale:          # the pattern would shrink it: the free layout, in reading order
+        assert {p.region for p in lay.elements.values()} == {"free"}
+        assert bl.reading_order(lay) == []
+    else:
+        assert lay.to_dict() == pat.to_dict()
+
+
+def test_point3_a_pattern_that_costs_nothing_is_kept():
+    els = [E(f"e{i}", "picture", i, float(i), shows=f"n{i}") for i in range(3)]
+    board = ResolvedBoard("b", 0, 30, els, [Pattern("list", ["n0", "n1", "n2"])])
+    lay = bl.layout(board, {}, W, H, measure=fixed_measure)
+    assert {p.region for p in lay.elements.values()} == {"list#1"}
+    assert lay.scale >= bl.layout(ResolvedBoard("b", 0, 30, els), {}, W, H, measure=fixed_measure).scale
+
+
+def test_point3_the_real_plans_patterns_fall_back_to_the_free_layout():
+    lay = real_layout()
+    stuck = real_layout(pattern_fallback=False)
+    assert stuck.scale < lay.scale                     # the plan's two patterns: 0.84 on the first real output
+    assert {p.region for p in lay.elements.values()} == {"free"}
+    assert bl.reading_order(lay) == []
+
+
+def test_point4_a_label_said_with_a_bracket_sits_right_under_it():
+    lay = real_layout()
+    assert_sound(lay)
+    # "in order" names nothing on the board; he says it on the words the bracket lands on
+    br = [p for path in lay.marks["w1.e6"].paths for p in path]
+    lab = lay.elements["w1.e5"].box
+    assert 0 <= lab[1] - max(y for _, y in br) <= 0.03 * H          # (first real output: about 200 px below)
+    mid = (min(x for x, _ in br) + max(x for x, _ in br)) / 2
+    assert abs((lab[0] + lab[2]) / 2 - mid) <= 2
+
+
+def test_point4_labels_naming_a_brace_or_timeline_by_their_words_or_by_id():
+    els = [E("a", "picture", 1, 1.0), E("b", "picture", 2, 2.0), E("c", "picture", 3, 3.0),
+           E("all", "label", 9, 9.0, text="all of them"),                 # said right before the brace: its name
+           E("br", "brace", 10, 9.5, spans=["a", "b"]),
+           E("tl", "timeline", 11, 10.0, spans=["c"]),
+           E("then", "label", 20, 20.0, text="the timeline", names="tl"),   # names the timeline by id
+           E("far", "label", 40, 40.0, text="elsewhere")]                   # far from every mark: a free label
+    lay = bl.layout(ResolvedBoard("b", 0, 60, els), {}, W, H, measure=fixed_measure)
+    assert_sound(lay)
+    brace = [p for path in lay.marks["br"].paths for p in path]
+    assert 0 <= min(y for _, y in brace) - lay.elements["all"].box[3] <= 0.03 * H     # just above the brace
+    tl = [p for path in lay.marks["tl"].paths for p in path]
+    assert 0 <= lay.elements["then"].box[1] - max(y for _, y in tl) <= 0.03 * H        # just under the timeline
+    blk = {i: tuple(b.ids) for b in lay.blocks for i in b.ids}
+    assert "all" in blk["br"] and "far" not in blk["br"] and "far" not in blk["tl"]
+
+
+def test_point4_a_named_bracket_goes_under_the_pictures_own_labels():
+    els = [E("a", "picture", 1, 1.0), E("la", "label", 2, 1.2, text="one", names="a"),
+           E("b", "picture", 3, 2.0), E("lb", "label", 4, 2.2, text="two", names="b"),
+           E("both", "label", 5, 2.8, text="both"), E("br", "bracket", 6, 3.0, spans=["a", "b"])]
+    lay = bl.layout(ResolvedBoard("b", 0, 30, els), {}, W, H, measure=fixed_measure)
+    assert_sound(lay)
+    br = [p for path in lay.marks["br"].paths for p in path]
+    assert min(y for _, y in br) >= max(lay.elements[k].box[3] for k in ("la", "lb"))
+    assert 0 <= lay.elements["both"].box[1] - max(y for _, y in br) <= 0.03 * H
+
+
+def test_point5_arrows_start_at_the_edge_of_what_they_join_and_keep_clear_of_the_rest():
+    board, _, _ = real_board()
+    names = {e.id: getattr(e, "names", "") for e in board.elements}
+    lay = real_layout()
+    assert_sound(lay)
+    pull = bl.PULL * H
+    for aid, src, tgt in (("w1.e9", "w1.e8", "w1.e1"), ("w1.e14", "w1.e12", "w1.e15")):
+        m = lay.marks[aid]
+        assert m.route in ("straight", "curve") and m.head
+        path = m.paths[0]
+        own = {k for k in lay.elements if k in (src, tgt) or names.get(k) in (src, tgt)}
+        for pt, ref in ((path[0], src), (path[-1], tgt)):
+            # at the edge of its own picture (or just under that picture's label)...
+            boxes = [lay.elements[k].box for k in own if k == ref or names.get(k) == ref]
+            d = min(max(b[0] - pt[0], pt[0] - b[2], b[1] - pt[1], pt[1] - b[3]) for b in boxes)
+            assert pull - 2 <= d <= pull + 2, (aid, ref, d)
+            # ...and not out in a gap beside something else
+            others = [bl._dilate(p.box, bl.GAP_NEAR * H) for k, p in lay.elements.items() if k not in own]
+            assert not bl._inside(np.asarray([pt], float), others).any(), (aid, ref)
+        # no part of it runs along, under or through another item
+        others = [bl._dilate(p.box, bl.NEAR * H) for k, p in lay.elements.items() if k not in own]
+        assert not bl._inside(bl._samples(path, 3.0), others).any(), aid
+        # short and gentle: at most 1.3 times the straight line between its ends
+        pts = np.asarray(path)
+        assert np.hypot(*np.diff(pts, axis=0).T).sum() <= 1.3 * np.hypot(*(pts[-1] - pts[0]))
+    # the arrow from the eyewitnesses to Luke does not sweep under the scroll row
+    scrolls = [lay.elements[k].box for k in ("w1.e2", "w1.e3", "w1.e4")]
+    assert not [(x, y) for x, y in lay.marks["w1.e9"].paths[0]
+                if any(b[0] <= x <= b[2] for b in scrolls) and y > max(b[3] for b in scrolls)]
+
+
+def test_point5_router_prefers_a_gentle_curve_and_an_end_clear_of_a_gap():
+    board = ResolvedBoard("b", 0, 30, [])
+    ctx = bl._Ctx(board, {}, {}, W, H, (76.0, 64.0, 1844.0, 1026.0), None, fixed_measure, None)
+    a, b = (100.0, 400.0, 300.0, 600.0), (900.0, 400.0, 1100.0, 600.0)
+    path, how = bl._Router(ctx, {"a": a, "b": b}).route(a, b, ("a", "b"), early=False)
+    assert how == "curve"                                   # clear either way: the gentle curve, as the mock drew
+    sag = np.abs(np.asarray(path)[:, 1] - 500.0).max()
+    assert 0 < sag <= 0.16 * (900 - 300)                    # gentle, not a deep sweep
+    # something standing just beside a's right side: the arrow does not start from that gap
+    obst = {"a": a, "b": b, "c": (320.0, 380.0, 360.0, 620.0)}
+    path, _ = bl._Router(ctx, obst).route(a, b, ("a", "b"), early=False)
+    assert not bl._inside(np.asarray([path[0]], float), [bl._dilate(obst["c"], bl.GAP_NEAR * H)]).any()

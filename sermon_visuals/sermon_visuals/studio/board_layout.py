@@ -9,19 +9,29 @@ band's own overlay pictures (to size the band zone from the real band; the band 
 What it does, in order (design section 4):
 1. Blocks. A picture and the labels that name it are one block; pictures of one `group` sit in a row in one
    block; free labels and counters are blocks of their own. Elements spanned by a bracket, brace or timeline are
-   joined into one block, with a gutter above or below for the mark. Label widths are measured with the
-   lettering font at the size they will be drawn; text never goes below 0.035 H.
-2. Time classes. On a board with a reading, a block with any part anchored before the board's last reading ends
-   is early and must stay above the band zone (band top minus 0.025 H); late blocks may use the whole safe area.
+   joined into one block, with a gutter above or below for the mark; a label that names the mark (by id, or said
+   in the same breath: same sentence, a few words from the mark's anchor, or sharing its anchor word) is set right
+   beside it. Label widths are measured with the lettering font at the size they will be drawn; text never goes
+   below 0.035 H.
+2. Time classes, per element. On a board with a reading, an element on screen while the band is up (its word
+   before the board's last reading ends, or its drawing starting, up to DRAW_LEAD earlier, before then) is early
+   and must end above the band zone (band top minus 0.025 H); the pictures of one `group` are early together.
+   Everything else may use the whole safe area, the band's area included: a label said after the reading may sit
+   under a picture that had to stay above it, a row lifted for its early parts lets the late blocks at its end
+   sink into the room under it, and late blocks after every early one may be drawn larger in rows of their own.
 3. Templates. With no teaching pattern, the free layout: "rows" (blocks in speech order packed left to right,
    top to bottom) and "lead column" (the first block, a large or tall picture, in a full-height left column,
    the rest in rows to its right), the one with the larger scale winning. With patterns, one region per pattern
-   (plus a free region for the rest, aesthetic items included), each filled by its pattern's template.
-4. Scale. One uniform scale from 1.0 down to 0.6 shrinks everything until it fits.
-5. Connectors. Arrows and lines join the facing sides of their ends' ink boxes, pulled back; straight and curved
-   candidates are costed by ink crossed, crossings with other connectors and length; failing that an elbow
-   through a gap; failing that the connector is dropped and reported. Brackets, braces and timelines sit in
-   their block's gutter; strikes cross their target.
+   (plus a free region for the rest, aesthetic items included), each filled by its pattern's template; but a
+   pattern never makes the board smaller than the free layout would, which is used instead (speech order kept).
+4. Scale. One uniform scale: up to 1.4 when the board has room to spare (no picture past SIZE_CAP, lettering
+   past TEXT_MAX), down to 0.6 until it fits.
+5. Connectors. Arrows and lines join the facing sides of their ends' ink boxes (an end's own labels count as part
+   of it, so an arrow may leave from under them), pulled back; straight and curved candidates are costed by ink
+   crossed, crossings with other connectors, running close along other items, ends in a narrow gap beside
+   something else, and length, a gentle curve being preferred; failing that an elbow through a gap, then the
+   grid; failing that the connector is dropped and reported. Brackets, braces and timelines sit in their block's
+   gutter; strikes cross their target.
 6. Overflow. If nothing fits at the 0.6 floor, `layout` returns a `ChangeRequest` (split the board before an
    element, or drop elements by priority) instead of a layout. Layout never edits the plan; `fit_board` runs the
    bounded loop (at most 2 splits per original board, 3 passes per board) with the plan owner's `apply_change`,
@@ -57,7 +67,11 @@ LABEL_GAP = 0.012              # between a picture and its label
 GUTTER = 0.05                  # one bracket, brace or timeline gutter
 UNDERLINE = 0.018              # room for an emphasis underline under a label
 SIZES = {"small": 0.17, "medium": 0.26, "large": 0.42}
-SCALE_MAX, SCALE_MIN, SCALE_STEP = 1.0, 0.6, 0.02
+SIZE_CAP = {"small": 0.25, "medium": 0.38, "large": 0.52}   # a board with room grows, but no picture beyond this
+SCALE_MAX, SCALE_MIN, SCALE_STEP = 1.4, 0.6, 0.02   # above 1.0 only when the board has room to spare
+TEXT_MAX = 1.15                # lettering grows with the board only this far (the mock lettered at 1.0)
+LATE_RATIO = 1.5               # late blocks in rows of their own may be drawn up to this much larger
+DRAW_LEAD = 1.5                # seconds an element starts drawing before its word, at most (the band must be gone)
 STROKE, STROKE_MIN = 5 / 1080, 0.003         # connector stroke width and its absolute floor
 PULL = 12 / 1080               # connector ends stop this far from the ink they point at
 DILATE = 12 / 1080             # connectors keep this far from other ink
@@ -67,9 +81,15 @@ REGION_GAP = 0.04              # between pattern regions
 WRAP_OVER = 1.5                # a label wraps only when one line would be this much wider than its picture
 MAX_SPLITS = 64                # row-break alternatives tried per free arrangement
 ROUTED_CANDIDATES = 6          # arrangements per scale whose connectors are routed in full to compare them
+FULL_ROUTE_TRIES = 4          # arrangements routed in full (grid included) before a connector is given up
 CONNECTOR_SCALE_GIVE = 0.16   # scale the layout may give up so a connector routes simply instead of being lost
+SINK = 0.6                     # a late block may sink below its lifted row by at most this share of its height
 UNBOUNDED = 1e9               # a region height meaning "as tall as it needs" (for measuring)
 GRID = 1 / 90                  # cell of the fallback router's grid (of H)
+NEAR, NEAR_COST = 0.03, 2.0    # a connector point this close to another item's ink costs this much (of H; px)
+GAP_NEAR, END_GAP_COST = 0.035, 120.0   # a connector end this close to another item looks to start from the gap
+STRAIGHT_COST, BEND_COST, SHORT = 0.08, 0.5, 0.09   # straight lines cost a little more than a gentle curve (of
+                                                    # the length), deep curves more again; short ones may be straight
 
 BLOCK_KINDS = ("picture", "label", "counter")
 CONNECTOR_KINDS = ("arrow", "line")
@@ -338,8 +358,19 @@ class _Block:
     above: list[str] = field(default_factory=list)    # gutter marks above the heads
     below: list[str] = field(default_factory=list)    # gutter marks between heads and labels
     block_labels: list[str] = field(default_factory=list)  # labels naming the group as a whole
+    mark_labels: dict[str, list[str]] = field(default_factory=dict)   # gutter mark id -> labels set beside it
     region: str = "free"
     slot: tuple = ()
+
+
+@dataclass
+class _Stack:
+    above: float = 0.0                   # height of the marks (and their labels) above the heads
+    sub_y: float = 0.0                   # where the pictures' own labels start below the baseline
+    block_y: float = 0.0                 # where the labels naming the whole group start
+    down: float = 0.0                    # how far the block reaches below the baseline
+    gut: dict[str, tuple[float, float]] = field(default_factory=dict)    # mark id -> (y0, y1) of its gutter
+    labs: dict[str, tuple[float, float]] = field(default_factory=dict)   # mark label id -> (y0, height)
 
 
 class _Geo:
@@ -348,8 +379,9 @@ class _Geo:
     def __init__(self, ctx: "_Ctx", s: float):
         self.ctx, self.s = ctx, s
         H = ctx.H
-        self.font = max(round(LETTER * H * s), math.ceil(LETTER_MIN * H))
-        self.term_font = max(round(TERM_LETTER * H * s), math.ceil(LETTER_MIN * H))
+        ts = min(s, TEXT_MAX)
+        self.font = max(round(LETTER * H * ts), math.ceil(LETTER_MIN * H))
+        self.term_font = max(round(TERM_LETTER * H * ts), math.ceil(LETTER_MIN * H))
         self.gap = COL_GAP * H * s
         self.ggap = GROUP_GAP * H * s
         self.row_gap = ROW_GAP * H * s
@@ -358,12 +390,32 @@ class _Geo:
         self._label: dict[str, tuple[list[str], float, float, int]] = {}
         self._pic: dict[str, tuple[float, float]] = {}
         self._bm: dict[int, tuple] = {}
+        self._st: dict[int, _Stack] = {}
+        self.ul = UNDERLINE * H * s
+        self.late: _Geo | None = None        # the trailing late blocks' sizes, when they are drawn larger
+        self.late_ids: set[int] = set()
+
+    def with_late(self, s_late: float, ids: set[int]) -> "_Geo":
+        """Draw the blocks in `ids` (late blocks after every early one) at picture scale `s_late`; their lettering,
+        gaps and gutters stay as everywhere else on the board."""
+        g = _Geo(self.ctx, s_late)
+        for k in ("font", "term_font", "gap", "ggap", "row_gap", "gutter", "lgap", "ul"):
+            setattr(g, k, getattr(self, k))
+        self.late, self.late_ids = g, set(ids)
+        return self
+
+    def of(self, b: "_Block") -> "_Geo":
+        return self.late if self.late is not None and id(b) in self.late_ids else self
 
     def pic(self, pid: str) -> tuple[float, float]:
         if pid not in self._pic:
             e = self.ctx.els[pid]
             shape = self.ctx.shape(pid)
-            h = SIZES.get(str(_g(e.obj, "size", "medium")), SIZES["medium"]) * self.ctx.H * self.s
+            size = str(_g(e.obj, "size", "medium"))
+            size = size if size in SIZES else "medium"
+            h = SIZES[size] * self.ctx.H * self.s
+            if self.s > 1.0:
+                h = min(h, max(SIZE_CAP[size] * self.ctx.H, SIZES[size] * self.ctx.H))
             a = shape.aspect
             if a > WIDE:             # a wide item gets a double-width slot, not its full width
                 h = min(h, 2 * 1.6 * h / a)
@@ -399,7 +451,7 @@ class _Geo:
                     best = (ww, [a, b])
             if best and best[0] < one:
                 w, lines = float(best[0]), best[1]
-        h = line_h * len(lines) + (UNDERLINE * self.ctx.H * self.s if _g(e.obj, "emphasis", False) else 0)
+        h = line_h * len(lines) + (self.ul if _g(e.obj, "emphasis", False) else 0)
         self._label[key] = (lines, w, h, px)
         return self._label[key]
 
@@ -424,6 +476,8 @@ class _Geo:
 
     def block(self, b: _Block) -> tuple[float, float, float, list]:
         """(width, height above the baseline, height below it, per-sub (x offset, width, head h, labels h))."""
+        if self.late is not None and id(b) in self.late_ids:
+            return self.late.block(b)
         k = id(b)
         if k in self._bm:
             return self._bm[k]
@@ -442,14 +496,101 @@ class _Geo:
             _, w, h, _ = self.label(lid, max_w=width)
             width = max(width, w)
             bl_h += h
+        for lid in (l for ls in b.mark_labels.values() for l in ls):
+            width = max(width, self.label(lid)[1])
         if width > x and subs:    # a block label wider than the pictures: centre the pictures over it
             off = (width - x) / 2
             subs = [(sx + off, w, hh, lh) for sx, w, hh, lh in subs]
-        up = self.gutter * len(b.above) + max((s[2] for s in subs), default=0.0)
-        lab = max((s[3] for s in subs), default=0.0) + bl_h
-        down = self.gutter * len(b.below) + (self.lgap + lab if lab else 0.0)
-        self._bm[k] = (width, up, down, subs)
+        lab_h = max((s[3] for s in subs), default=0.0)
+        st = self._stack(b, lab_h, bl_h)
+        self._st[k] = st
+        up = st.above + max((s[2] for s in subs), default=0.0)
+        self._bm[k] = (width, up, st.down, subs)
         return self._bm[k]
+
+    def stack(self, b: _Block) -> "_Stack":
+        """Where the marks and labels of a block sit, as `_stack` worked it out (measured with the block)."""
+        if self.late is not None and id(b) in self.late_ids:
+            return self.late.stack(b)
+        self.block(b)
+        return self._st[id(b)]
+
+    def _stack(self, b: _Block, lab_h: float, bl_h: float) -> "_Stack":
+        """The gutter marks above and below the heads, each with the labels that name it set right beside it
+        (above a mark above the heads, under a mark below them), and where the pictures' own labels and the
+        group's labels start. Below the heads a mark normally comes first, then the labels; but a mark with a
+        label of its own goes under the pictures' labels, so its label sits right under it and the pictures keep
+        theirs. Offsets from the baseline; above the heads, from the top of the tallest head (negative up)."""
+        st = _Stack()
+        y = 0.0
+        for mid in b.above:                 # upwards from the heads' tops
+            st.gut[mid] = (-(y + self.gutter), -y)
+            y += self.gutter
+            for lid in b.mark_labels.get(mid, []):
+                h = self.label(lid)[2]
+                st.labs[lid] = (-(y + h), h)
+                y += h
+        st.above = y
+
+        def marks_below(y: float) -> float:
+            for mid in b.below:
+                st.gut[mid] = (y, y + self.gutter)
+                y += self.gutter
+                for lid in b.mark_labels.get(mid, []):
+                    h = self.label(lid)[2]
+                    st.labs[lid] = (y, h)
+                    y += h
+            return y
+
+        if lab_h > 0 and any(b.mark_labels.get(m) for m in b.below):
+            st.sub_y = self.lgap
+            st.block_y = st.sub_y + lab_h
+            st.down = marks_below(st.block_y + bl_h)
+        else:
+            y = marks_below(0.0)
+            st.sub_y = y + self.lgap
+            st.block_y = st.sub_y + lab_h
+            st.down = st.block_y + bl_h if lab_h + bl_h > 0 else y
+        return st
+
+    def early_down(self, b: _Block) -> float | None:
+        """How far below the block's baseline its lowest early part reaches (negative: only parts above the
+        baseline are early), or None if nothing in the block is on screen while the band is up."""
+        if self.late is not None and id(b) in self.late_ids:
+            return self.late.early_down(b)
+        ctx = self.ctx
+        width, up, down, subs = self.block(b)
+        maxhead = max((s[2] for s in subs), default=0.0)
+        st = self.stack(b)
+        gut, labs = st.gut, st.labs
+        out: float | None = None
+
+        def hit(v: float) -> None:
+            nonlocal out
+            out = v if out is None else max(out, v)
+
+        for (sx, sw, hh, lh), sb in zip(subs, b.subs):
+            if sb.head and ctx.el_early(sb.head):
+                hit(0.0)
+            y = st.sub_y
+            for lid in sb.labels:
+                y += self.label(lid, max_w=max(self.head(sb)[0], 1.0))[2]
+                if ctx.el_early(lid):
+                    hit(y)
+        y = st.block_y
+        for lid in b.block_labels:
+            y += self.label(lid, max_w=width)[2]
+            if ctx.el_early(lid):
+                hit(y)
+        for mid, (g0, g1) in gut.items():
+            if ctx.el_early(mid):
+                hit(g1 if mid in b.below else g1 - maxhead)
+        for mid, ls in b.mark_labels.items():
+            for lid in ls:
+                if ctx.el_early(lid):
+                    y0, h = labs[lid]
+                    hit(y0 + h if mid in b.below else y0 + h - maxhead)
+        return out
 
 
 @dataclass
@@ -468,9 +609,53 @@ class _Ctx:
         return self.shapes.get(pid, PLACEHOLDER)
 
     def early(self, t: float) -> bool:
+        """An element anchored at t is on screen while the band is up: it lands before the board's last reading
+        ends, or starts drawing (up to DRAW_LEAD before its word) before then."""
         if self.zone_top is None:
             return False
-        return self.last_reading_end is None or t < self.last_reading_end
+        return self.last_reading_end is None or t - DRAW_LEAD < self.last_reading_end
+
+    def el_early(self, eid: str) -> bool:
+        """Whether one element must stay clear of the band zone. The pictures of one `group` share a ground line,
+        so a group with one early picture is early as a whole; everything else goes by its own anchor (a label
+        he says after the reading may sit in the band's area, under a picture that had to stay above it)."""
+        e = self.els[eid]
+        if e.kind == "picture":
+            g = str(_g(e.obj, "group", ""))
+            if g:
+                return any(self.early(x.t) for x in self.els.values()
+                           if x.kind == "picture" and str(_g(x.obj, "group", "")) == g)
+        return self.early(e.t)
+
+
+MARK_NEAR = 3                  # words between a free label's anchor and a mark's for the label to name the mark
+
+
+def _words_of(text: str) -> set[str]:
+    return {w.strip(".,;:!?\"'()").lower() for w in str(text).split()} - {""}
+
+
+def _mark_named(label: _El, marks: list[_El]) -> _El | None:
+    """The bracket, brace or timeline a label names, if any: one it names by id, or, for a label naming nothing
+    on the board, one he marks in the same breath (same sentence, anchors at most MARK_NEAR words apart, or the
+    mark's anchor word among the label's words). The nearest such mark wins."""
+    n = str(_g(label.obj, "names", ""))
+    if any(label.id in [str(x) for x in _g(m.obj, "spans", [])] for m in marks):
+        return None                  # a label a mark spans is one of the things marked, not the mark's name
+    for m in marks:
+        if n and n == m.id:
+            return m
+    best, text = None, _words_of(_g(label.obj, "text", "") or _g(label.obj, "words", ""))
+    for m in marks:
+        ls, ms = _g(label.obj, "sentence", None), _g(m.obj, "sentence", None)
+        if ls is not None and ms is not None and ls != ms:
+            continue
+        d = abs(label.i - m.i)
+        shares = bool(_words_of(_g(m.obj, "anchor", "")) & text) and d <= 3 * MARK_NEAR
+        if d <= MARK_NEAR or shares:
+            if best is None or d < best[0]:
+                best = (d, m)
+    return best[1] if best else None
 
 
 def _build_blocks(ctx: _Ctx, live: list[_El]) -> list[_Block]:
@@ -486,6 +671,8 @@ def _build_blocks(ctx: _Ctx, live: list[_El]) -> list[_Block]:
     under: dict[str, list[str]] = {}
     group_labels: dict[str, list[str]] = {}
     free: list[_El] = []
+    spans = [e for e in live if e.kind in GUTTER_KINDS and _g(e.obj, "spans", [])]
+    by_mark: dict[str, list[str]] = {}
     for e in live:
         if e.kind != "label":
             continue
@@ -494,6 +681,8 @@ def _build_blocks(ctx: _Ctx, live: list[_El]) -> list[_Block]:
             under.setdefault(n, []).append(e.id)
         elif n and n in groups and n not in ids:
             group_labels.setdefault(n, []).append(e.id)
+        elif (m := _mark_named(e, spans)) is not None:
+            by_mark.setdefault(m.id, []).append(e.id)
         else:
             free.append(e)
     # one block per picture group, per lone picture, per counter and per free label
@@ -533,6 +722,7 @@ def _build_blocks(ctx: _Ctx, live: list[_El]) -> list[_Block]:
             keep.block_labels += other.block_labels
             keep.above += other.above
             keep.below += other.below
+            keep.mark_labels.update(other.mark_labels)
             for i in other.ids:
                 owner[i] = keep
             blocks.remove(other)
@@ -540,11 +730,21 @@ def _build_blocks(ctx: _Ctx, live: list[_El]) -> list[_Block]:
         (keep.above if side == "above" else keep.below).append(e.id)
         keep.ids.append(e.id)
         owner[e.id] = keep
+        if by_mark.get(e.id):        # the labels naming this mark go right beside it
+            keep.mark_labels[e.id] = list(by_mark[e.id])
+            keep.ids += by_mark[e.id]
+            for lid in by_mark[e.id]:
+                owner[lid] = keep
+    # a label meant for a mark that found nothing to span stands on its own after all
+    attached = {lid for b in blocks for ls in b.mark_labels.values() for lid in ls}
+    for e in live:
+        if e.kind == "label" and any(e.id in ls for ls in by_mark.values()) and e.id not in attached:
+            blocks.append(_Block([_Sub(e.id, "label", [])], [e.id], 0.0, 0, False))
     for b in blocks:
         ts = [ctx.els[i].t for i in b.ids]
         b.first = min(ts)
         b.order = min(ctx.els[i].i for i in b.ids)
-        b.early = any(ctx.early(t) for t in ts)
+        b.early = any(ctx.el_early(i) for i in b.ids)
         # columns in speech order, a group's pictures kept together
         def key(sb: _Sub) -> tuple:
             anchor = ctx.els[sb.head].t if sb.head else 0.0
@@ -610,6 +810,8 @@ def _shelves(geo: _Geo, blocks: list[_Block], rw: float, rh: float, early_limit:
     for n in split:
         rows.append(blocks[i:i + n])
         i += n
+    if geo.late is not None and any(len({id(b) in geo.late_ids for b in r}) > 1 for r in rows):
+        return None             # blocks drawn larger never share a row (a ground line) with the others
     ups = [max(geo.block(b)[1] for b in r) for r in rows]
     downs = [max(geo.block(b)[2] for b in r) for r in rows]
     hs = [u + d for u, d in zip(ups, downs)]
@@ -617,18 +819,16 @@ def _shelves(geo: _Geo, blocks: list[_Block], rw: float, rh: float, early_limit:
     if total > rh + 0.5:
         return None
     n = len(rows)
-    last_early = max((k for k, r in enumerate(rows) if any(b.early for b in r)), default=-1)
-    tops = _spread(hs, geo.row_gap, rh if stretch else total, 0.0)
-    if early_limit is not None and last_early >= 0 and tops[last_early] + hs[last_early] > early_limit + 0.5:
-        e_hs = hs[:last_early + 1]
-        e_total = sum(e_hs) + geo.row_gap * last_early
-        if e_total > early_limit + 0.5:
-            return None
-        tops = _spread(e_hs, geo.row_gap, early_limit if stretch else e_total, 0.0)
-        y = tops[-1] + e_hs[-1] + geo.row_gap
-        rest = hs[last_early + 1:]
-        if rest:
-            tops += _spread(rest, geo.row_gap, (rh - y) if stretch else sum(rest) + geo.row_gap * (len(rest) - 1), y)
+    avail = rh if stretch else total
+    # how far below its top each row reaches with things on screen while the band is up
+    eds: list[float | None] = []
+    for k, r in enumerate(rows):
+        ds = [geo.early_down(b) for b in r]
+        ds = [d for d in ds if d is not None]
+        eds.append(ups[k] + max(ds) if ds else None)
+    tops = _row_tops(hs, geo.row_gap, avail, eds, early_limit)
+    if tops is None:
+        return None
     pos: dict[int, tuple[float, float, int]] = {}
     width = 0.0
     for k, r in enumerate(rows):
@@ -636,11 +836,26 @@ def _shelves(geo: _Geo, blocks: list[_Block], rw: float, rh: float, early_limit:
         used = sum(ws) + geo.gap * (len(r) - 1)
         extra = (rw - used) / (len(r) + 1) if stretch else 0.0
         x = extra
-        for b, w in zip(r, ws):
-            pos[id(b)] = (x, tops[k] + ups[k], row0 + k)
+        # a row lifted to keep its early parts above the band can leave room under it; the blocks at its end that
+        # come only after the reading (nothing of them on screen while the band is up) sink into that room, so
+        # the finished board uses the band's area
+        below = (tops[k + 1] - geo.row_gap if k + 1 < n else avail) - (tops[k] + hs[k])
+        sink_from = len(r)
+        if stretch and early_limit is not None and eds[k] is not None and below > 0.5:
+            while sink_from > 0 and geo.early_down(r[sink_from - 1]) is None:
+                sink_from -= 1
+        bottom = tops[k] + hs[k]
+        for j, (b, w) in enumerate(zip(r, ws)):
+            base = tops[k] + ups[k]
+            if j >= sink_from:
+                _, up_b, down_b, _ = geo.block(b)
+                base += min(below, SINK * (up_b + down_b))
+                bottom = max(bottom, base + down_b)
+            pos[id(b)] = (x, base, row0 + k)
             x += w + geo.gap + extra
         width = max(width, used)
-    return _Arr(pos, (tops[-1] + hs[-1]) if n else 0.0, width)
+        last_bottom = bottom
+    return _Arr(pos, last_bottom if n else 0.0, width)
 
 
 def _spread(hs: list[float], gap: float, avail: float, y0: float) -> list[float]:
@@ -655,24 +870,67 @@ def _spread(hs: list[float], gap: float, avail: float, y0: float) -> list[float]
     return tops
 
 
+def _row_tops(hs: list[float], gap: float, avail: float, eds: list[float | None],
+              early_limit: float | None) -> list[float] | None:
+    """Row tops spread evenly over `avail`, except that a row with early parts (reaching `eds[k]` below its top)
+    is lifted so they end above `early_limit`; the rows above a lifted row share the room above it, the rows
+    below it the room below. None if the early parts cannot all end above the limit."""
+    n = len(hs)
+    if not n:
+        return []
+    mx = [avail - (sum(hs[k:]) + gap * (n - 1 - k)) for k in range(n)]
+    if early_limit is not None:
+        for k in range(n):
+            if eds[k] is not None:
+                mx[k] = min(mx[k], early_limit - eds[k])
+    for k in range(n - 2, -1, -1):
+        mx[k] = min(mx[k], mx[k + 1] - hs[k] - gap)
+    y = 0.0
+    for k in range(n):
+        if y > mx[k] + 0.5:
+            return None
+        y += hs[k] + gap
+
+    def spread(lo: int, hi: int, y0: float, y1: float) -> list[float]:
+        if lo >= hi:
+            return []
+        t = _spread(hs[lo:hi], gap, y1 - y0, y0)
+        bad = [k for k in range(lo, hi) if t[k - lo] > mx[k] + 0.5]
+        if not bad:
+            return t
+        c = bad[-1]
+        tc = mx[c]
+        return spread(lo, c, y0, tc - gap) + [tc] + spread(c + 1, hi, tc + hs[c] + gap, y1)
+
+    return spread(0, n, 0.0, avail)
+
+
 def _lead(geo: _Geo, blocks: list[_Block], rw: float, rh: float, early_limit: float | None,
           split: tuple[int, ...] | None = None) -> _Arr | None:
     """The first block in a full-height left column; the rest in rows to its right."""
     lead, rest = blocks[0], blocks[1:]
     w, up, down, _ = geo.block(lead)
-    col_h = early_limit if (lead.early and early_limit is not None) else rh
-    if col_h >= UNBOUNDED:
-        col_h = up + down
-    if up + down > col_h + 0.5 or w > rw:
+    if w > rw:
         return None
+    if rh >= UNBOUNDED:
+        base = up
+    else:
+        if up + down > rh + 0.5:
+            return None
+        base = (rh - up - down) / 2 + up          # centred in the full height...
+        ed = geo.early_down(lead)
+        if ed is not None and early_limit is not None:
+            base = min(base, early_limit - ed)    # ...but what is on screen during the reading ends above the band
+        if base - up < -0.5:
+            return None
     right = rw - w - geo.gap
     arr = _shelves(geo, rest, right, rh, early_limit, row0=1, split=split) if rest else _Arr({}, 0.0, 0.0)
     if arr is None:
         return None
-    pos = {id(lead): (0.0, (col_h - up - down) / 2 + up, 0)}
+    pos = {id(lead): (0.0, base, 0)}
     for k, (x, y, r) in arr.pos.items():
         pos[k] = (x + w + geo.gap, y, r)
-    return _Arr(pos, max(col_h if rest else up + down, arr.height), rw)
+    return _Arr(pos, max(base + down, arr.height), rw)
 
 
 def _columns(geo: _Geo, left: list[_Block], right: list[_Block], rw: float, rh: float,
@@ -813,20 +1071,34 @@ class _Candidate:
     pos: dict[int, tuple[float, float, int]]      # absolute (x, baseline y, row)
     geo: _Geo
     fill: float
+    regions: dict[int, str] = field(default_factory=dict)   # id(block) -> region name in this arrangement
 
 
-def _try_scale(ctx: _Ctx, blocks: list[_Block], s: float, variants: bool = False) -> list[_Candidate]:
+def _try_scale(ctx: _Ctx, blocks: list[_Block], s: float, variants: bool = False,
+               mode: str = "pattern", late: float | None = None) -> list[_Candidate]:
+    """Every arrangement of the board at scale s. mode "pattern": by the board's teaching patterns (the free
+    layout when it has none); "free": the free layout whatever the patterns say. late: on a board with a reading
+    laid out freely, the blocks after the last early one (nothing of them on screen while the band is up) are
+    drawn at this larger picture scale, in rows of their own; no arrangement ([]) if that does not apply."""
     geo = _Geo(ctx, s)
     x0, y0, x1, y1 = ctx.safe
     rw, rh = x1 - x0, y1 - y0
-    lim = (ctx.zone_top - y0) if ctx.zone_top is not None else None
-    regions = _pattern_regions(ctx, blocks)
+    lim = (ctx.zone_top - y0 - 0.5) if ctx.zone_top is not None else None   # half a pixel for rounding
+    regions = _pattern_regions(ctx, blocks) if mode == "pattern" else [("free", "free", list(blocks), None)]
+    if late is not None:
+        speech = sorted(blocks, key=lambda b: (b.first, b.order))
+        last = max((k for k, b in enumerate(speech) if b.early), default=-1)
+        tail = speech[last + 1:]
+        if ctx.zone_top is None or last < 0 or not tail or len(regions) != 1 or regions[0][1] != "free":
+            return []
+        geo.with_late(late, {id(b) for b in tail})
+    names = {id(b): name for name, _, rb, _ in regions for b in rb}
     cands: list[_Candidate] = []
     if len(regions) == 1:
         name, template, rb, _ = regions[0]
         for tname, arr in _arrange_region(ctx, geo, template, rb, rw, rh, lim, variants):
             pos = {k: (x + x0, y + y0, r) for k, (x, y, r) in arr.pos.items()}
-            cands.append(_Candidate(s, tname, pos, geo, _fill(geo, blocks, pos, rw)))
+            cands.append(_Candidate(s, tname, pos, geo, _fill(geo, blocks, pos, rw), names))
         return cands
     gap = REGION_GAP * ctx.H * s
     # stacked: each region full width, heights by need, spare height shared
@@ -838,7 +1110,7 @@ def _try_scale(ctx: _Ctx, blocks: list[_Block], s: float, variants: bool = False
         spare = rh - sum(needs) - gap * (len(regions) - 1)
         if spare >= -0.5:
             pos: dict = {}
-            y, ok, names = 0.0, True, []
+            y, ok, tnames = 0.0, True, []
             for (name, template, rb, _), need in zip(regions, needs):
                 h = need + spare / len(regions)
                 sub_lim = None if lim is None else lim - y
@@ -847,12 +1119,13 @@ def _try_scale(ctx: _Ctx, blocks: list[_Block], s: float, variants: bool = False
                     ok = False
                     break
                 tname, arr = arrs[0]
-                names.append(tname)
+                tnames.append(tname)
                 for k, (x, yy, r) in arr.pos.items():
-                    pos[k] = (x + x0, yy + y0 + y, r + 100 * len(names))
+                    pos[k] = (x + x0, yy + y0 + y, r + 100 * len(tnames))
                 y += h + gap
             if ok:
-                cands.append(_Candidate(s, "stacked: " + " / ".join(names), pos, geo, _fill(geo, blocks, pos, rw)))
+                cands.append(_Candidate(s, "stacked: " + " / ".join(tnames), pos, geo, _fill(geo, blocks, pos, rw),
+                                        names))
     # side by side: each region at least as wide as its widest block, the rest of the width shared in proportion
     # to what each region would need on one row
     widths = [sum(geo.block(b)[0] for b in rb) + geo.gap * max(len(rb) - 1, 0) for _, _, rb, _ in regions]
@@ -862,19 +1135,20 @@ def _try_scale(ctx: _Ctx, blocks: list[_Block], s: float, variants: bool = False
     if sum(mins) <= avail and sum(widths) > 0:
         spare = avail - sum(mins)
         alloc = [m + (spare * e / sum(extra) if sum(extra) > 0 else spare / len(mins)) for m, e in zip(mins, extra)]
-        pos, x, ok, names = {}, 0.0, True, []
+        pos, x, ok, tnames = {}, 0.0, True, []
         for (name, template, rb, _), ww in zip(regions, alloc):
             arrs = _arrange_region(ctx, geo, template, rb, ww, rh, lim)
             if not arrs:
                 ok = False
                 break
             tname, arr = arrs[0]
-            names.append(tname)
+            tnames.append(tname)
             for k, (xx, yy, r) in arr.pos.items():
-                pos[k] = (xx + x0 + x, yy + y0, r + 100 * len(names))
+                pos[k] = (xx + x0 + x, yy + y0, r + 100 * len(tnames))
             x += ww + gap
         if ok:
-            cands.append(_Candidate(s, "side by side: " + " | ".join(names), pos, geo, _fill(geo, blocks, pos, rw)))
+            cands.append(_Candidate(s, "side by side: " + " | ".join(tnames), pos, geo, _fill(geo, blocks, pos, rw),
+                                    names))
     return cands
 
 
@@ -930,7 +1204,14 @@ def _scales() -> list[float]:
 
 
 def _fits(ctx: _Ctx, blocks: list[_Block], s: float = SCALE_MIN, variants: bool = False) -> bool:
-    return bool(_try_scale(ctx, blocks, s, variants))
+    return bool(_try_scale(ctx, blocks, s, variants)) or bool(_try_scale(ctx, blocks, s, variants, "free"))
+
+
+def _largest_scale(ctx: _Ctx, blocks: list[_Block], mode: str) -> float | None:
+    for s in _scales():
+        if _try_scale(ctx, blocks, s, True, mode):
+            return s
+    return None
 
 
 # ---------------------------------------------------------------- placing elements and marks
@@ -945,8 +1226,21 @@ def _place(ctx: _Ctx, cand: _Candidate, blocks: list[_Block]) -> tuple[dict[str,
         if id(b) not in cand.pos:
             continue
         x, base, row = cand.pos[id(b)]
+        region = cand.regions.get(id(b), b.region)
+        geo = cand.geo.of(b)          # a late block drawn larger has its own sizes
         width, up, down, subs = geo.block(b)
         maxhead = max((s[2] for s in subs), default=0.0)
+        st = geo.stack(b)
+        gut, labs = st.gut, st.labs
+
+        def label_at(lid: str, cx: float, y: float, max_w: float | None) -> float:
+            lines, lw, lh1, px = geo.label(lid, max_w=max_w)
+            # (the top is rounded up, so labels stacked one under another never share a pixel row)
+            placed[lid] = Placed(lid, "label", _ri((cx - lw / 2, math.ceil(y - 1e-6), cx + lw / 2, y + lh1)), False,
+                                 region, bi,
+                                 lines=lines, font_px=px, underline=bool(_g(ctx.els[lid].obj, "emphasis", False)))
+            return lh1
+
         for (sx, sw, hh, lh), sb in zip(subs, b.subs):
             cx = x + sx + sw / 2
             if sb.head:
@@ -955,39 +1249,40 @@ def _place(ctx: _Ctx, cand: _Candidate, blocks: list[_Block]) -> tuple[dict[str,
                 e = ctx.els[sb.head]
                 if sb.head_kind == "picture":
                     shape = ctx.shape(sb.head)
-                    placed[sb.head] = Placed(sb.head, "picture", _ri(box), False, b.region, bi, crop=shape.ink_box,
+                    placed[sb.head] = Placed(sb.head, "picture", _ri(box), False, region, bi, crop=shape.ink_box,
                                              placeholder=shape.placeholder)
                 elif sb.head_kind == "counter":
-                    placed[sb.head] = Placed(sb.head, "counter", _ri(box), False, b.region, bi,
+                    placed[sb.head] = Placed(sb.head, "counter", _ri(box), False, region, bi,
                                              paths=_tally(box, int(_g(e.obj, "count", 1))))
                 else:
                     lines, _, _, px = geo.label(sb.head)
-                    placed[sb.head] = Placed(sb.head, "label", _ri(box), False, b.region, bi, lines=lines, font_px=px,
+                    placed[sb.head] = Placed(sb.head, "label", _ri(box), False, region, bi, lines=lines, font_px=px,
                                              underline=bool(_g(e.obj, "emphasis", False)))
-            y = base + geo.gutter * len(b.below) + geo.lgap
+            y = base + st.sub_y
             hw = geo.head(sb)[0]
             for lid in sb.labels:
-                lines, lw, lh1, px = geo.label(lid, max_w=max(hw, 1.0))
-                placed[lid] = Placed(lid, "label", _ri((cx - lw / 2, y, cx + lw / 2, y + lh1)), False, b.region, bi,
-                                     lines=lines, font_px=px, underline=bool(_g(ctx.els[lid].obj, "emphasis", False)))
-                y += lh1
-        y = base + geo.gutter * len(b.below) + geo.lgap + max((s[3] for s in subs), default=0.0)
+                y += label_at(lid, cx, y, max(hw, 1.0))
+        y = base + st.block_y
         for lid in b.block_labels:
-            lines, lw, lh1, px = geo.label(lid, max_w=width)
-            cx = x + width / 2
-            placed[lid] = Placed(lid, "label", _ri((cx - lw / 2, y, cx + lw / 2, y + lh1)), False, b.region, bi,
-                                 lines=lines, font_px=px, underline=bool(_g(ctx.els[lid].obj, "emphasis", False)))
-            y += lh1
-        for j, mid in enumerate(b.above):
-            g1 = base - maxhead - geo.gutter * j
-            gutters[mid] = (g1 - geo.gutter, g1, "above")
-        for j, mid in enumerate(b.below):
-            g0 = base + geo.gutter * j
-            gutters[mid] = (g0, g0 + geo.gutter, "below")
+            y += label_at(lid, x + width / 2, y, width)
+        for mid, (g0, g1) in gut.items():
+            if mid in b.above:
+                gutters[mid] = (base - maxhead + g0, base - maxhead + g1, "above")
+            else:
+                gutters[mid] = (base + g0, base + g1, "below")
+        for mid, ls in b.mark_labels.items():
+            # centred on what the mark spans, kept inside the block
+            spanned = [placed[str(s_)].box for s_ in _g(ctx.els[mid].obj, "spans", []) if str(s_) in placed]
+            cx = (min(r[0] for r in spanned) + max(r[2] for r in spanned)) / 2 if spanned else x + width / 2
+            for lid in ls:
+                lw = geo.label(lid)[1]
+                c = min(max(cx, x + lw / 2), x + width - lw / 2)
+                y0, _ = labs[lid]
+                label_at(lid, c, (base - maxhead + y0) if mid in b.above else (base + y0), None)
         for i in b.ids:
             if i in placed:
-                placed[i].early = b.early
-        bplaces.append(BlockPlace(list(b.ids), b.region, int(row), _ri((x, base - up, x + width, base + down)),
+                placed[i].early = ctx.el_early(i)
+        bplaces.append(BlockPlace(list(b.ids), region, int(row), _ri((x, base - up, x + width, base + down)),
                                   b.first, b.early))
     return placed, gutters, bplaces
 
@@ -1095,40 +1390,46 @@ class _Router:
     routed: list[np.ndarray] = field(default_factory=list)
 
     def cost(self, path: list[tuple[float, float]], ends: tuple[str, ...], early: bool) -> tuple[int, float]:
+        """(sample points on ink or out of bounds, cost). The cost adds to the length: ink crossed x 100, crossings
+        with connectors already routed x 20, and a little for every point that runs close along another item
+        (a path threading a narrow gap, or skimming under a row, reads as belonging to what it passes)."""
         H = self.ctx.H
         pts = _samples(path, max(2.0, 4.0 * H / 1080))
         d = DILATE * H
-        others = [_dilate(r, d) for k, r in self.obstacles.items() if k not in ends]
+        others = [r for k, r in self.obstacles.items() if k not in ends]
         own = [r for k, r in self.obstacles.items() if k in ends]
-        bad = _inside(pts, others) | _inside(pts, own)
+        bad = _inside(pts, [_dilate(r, d) for r in others]) | _inside(pts, own)
         x0, y0, x1, y1 = self.ctx.safe
         bad |= (pts[:, 0] < x0) | (pts[:, 0] > x1) | (pts[:, 1] < y0) | (pts[:, 1] > y1)
         if early and self.ctx.zone_top is not None:
             bad |= pts[:, 1] > self.ctx.zone_top
         ink = int(bad.sum())
+        near = int((_inside(pts, [_dilate(r, NEAR * H) for r in others]) & ~bad).sum())
         cross = sum(_crossings(_samples(path, 12.0), r) for r in self.routed)
         length = float(np.hypot(*np.diff(pts, axis=0).T).sum()) if len(pts) > 1 else 0.0
-        return ink, ink * 100 + cross * 20 + length
+        return ink, ink * 100 + cross * 20 + near * NEAR_COST + length
 
-    def ends(self, a: Rect, b: Rect, facing: bool = True) -> list[tuple[tuple[float, float], tuple[float, float]]]:
+    def ends(self, a: Rect, b: Rect, facing: bool = True, feet: tuple[float | None, float | None] = (None, None)
+             ) -> list[tuple[tuple[float, float], tuple[float, float]]]:
         """End pairs on the sides of a and b that face each other (every pair, if not `facing`), pulled back from
-        the ink."""
+        the ink. `feet`: where each end's own labels end below it, so an end on its bottom side starts under them."""
         pull = PULL * self.ctx.H
 
-        def sides(r: Rect) -> list[tuple[tuple[float, float], tuple[float, float]]]:
+        def sides(r: Rect, foot: float | None) -> list[tuple[tuple[float, float], tuple[float, float]]]:
             cx, cy = (r[0] + r[2]) / 2, (r[1] + r[3]) / 2
             return [((r[2] + pull, cy), (1, 0)), ((r[0] - pull, cy), (-1, 0)),
-                    ((cx, r[3] + pull), (0, 1)), ((cx, r[1] - pull), (0, -1))]
+                    ((cx, max(r[3], foot or r[3]) + pull), (0, 1)), ((cx, r[1] - pull), (0, -1))]
 
         ca = ((a[0] + a[2]) / 2, (a[1] + a[3]) / 2)
         cb = ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
         out = []
+        sa, sb = sides(a, feet[0]), sides(b, feet[1])
         if not facing:
-            return [(pa, pb) for pa, _ in sides(a) for pb, _ in sides(b)]
-        for pa, na in sides(a):
+            return [(pa, pb) for pa, _ in sa for pb, _ in sb]
+        for pa, na in sa:
             if (cb[0] - pa[0]) * na[0] + (cb[1] - pa[1]) * na[1] <= 0:
                 continue
-            for pb, nb in sides(b):
+            for pb, nb in sb:
                 if (ca[0] - pb[0]) * nb[0] + (ca[1] - pb[1]) * nb[1] <= 0:
                     continue
                 if (pb[0] - pa[0]) * na[0] + (pb[1] - pa[1]) * na[1] <= 0:
@@ -1138,18 +1439,37 @@ class _Router:
                 out.append((pa, pb))
         return out
 
-    def route(self, a: Rect, b: Rect, ends: tuple[str, ...], early: bool, grid: bool = True) -> tuple[list, str] | None:
+    def in_gap(self, p: tuple[float, float], ends: tuple[str, ...]) -> bool:
+        """An end point that sits closer to another item than GAP_NEAR: it would seem to start from the gap."""
+        g = GAP_NEAR * self.ctx.H
+        others = [_dilate(r, g) for k, r in self.obstacles.items() if k not in ends]
+        return bool(_inside(np.asarray([p], np.float64), others).any())
+
+    def route(self, a: Rect, b: Rect, ends: tuple[str, ...], early: bool, grid: bool = True,
+              feet: tuple[float | None, float | None] = (None, None)) -> tuple[list, str] | None:
+        """The cheapest clear path from a to b: straight or a gentle curve between facing sides (a gentle curve
+        is preferred, as the mock drew them; ends that sit in a narrow gap beside another item cost extra), then
+        an elbow through a gap, then the grid."""
         best: tuple[float, list, str] | None = None
-        for pa, pb in self.ends(a, b):
+        H = self.ctx.H
+        for pa, pb in self.ends(a, b, feet=feet):
             L = math.hypot(pb[0] - pa[0], pb[1] - pa[1])
             if L < 1:
                 continue
             nx, ny = -(pb[1] - pa[1]) / L, (pb[0] - pa[0]) / L
             mx, my = (pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2
-            for k in (0.0, 0.2, -0.2, 0.4, -0.4):
+            gap_cost = END_GAP_COST * (self.in_gap(pa, ends) + self.in_gap(pb, ends))
+            for k in (0.0, 0.2, -0.2, 0.3, -0.3, 0.4, -0.4):
                 path = [pa, pb] if k == 0 else _bezier(pa, (mx + nx * k * L, my + ny * k * L), pb, 40)
                 ink, c = self.cost(path, ends, early)
-                if ink == 0 and (best is None or c < best[0]):
+                if ink:
+                    continue
+                if k == 0:
+                    c += STRAIGHT_COST * L if L > SHORT * H else 0.0
+                else:
+                    c += BEND_COST * L * max(abs(k) - 0.2, 0.0)
+                c += gap_cost
+                if best is None or c < best[0]:
                     best = (c, path, "straight" if k == 0 else "curve")
         if best is None:
             best = self.elbow(a, b, ends, early)
@@ -1274,6 +1594,16 @@ def _end_rect(ctx: _Ctx, placed: dict[str, Placed], ref: str) -> Rect | None:
     return None
 
 
+def _own_labels(ctx: _Ctx, placed: dict[str, Placed], ref: str, rect: Rect) -> list[str]:
+    """The labels that name `ref` (a picture, counter or group) and sit under it."""
+    names = {ref} | {k for k, p in placed.items() if p.kind == "picture" and str(_g(ctx.els[k].obj, "group", "")) == ref}
+    out = []
+    for k, p in placed.items():
+        if p.kind == "label" and str(_g(ctx.els[k].obj, "names", "")) in names and p.box[1] >= rect[3] - 1                 and rect[0] <= (p.box[0] + p.box[2]) / 2 <= rect[2]:
+            out.append(k)
+    return out
+
+
 def _marks(ctx: _Ctx, live: list[_El], placed: dict[str, Placed], gutters: dict[str, tuple],
            dropped: list[tuple[str, str]], count_only: bool = False) -> tuple[dict[str, Mark], tuple]:
     """Gutter marks, connectors and strikes. Returns the marks and (connectors that found no route, connectors
@@ -1302,7 +1632,11 @@ def _marks(ctx: _Ctx, live: list[_El], placed: dict[str, Placed], gutters: dict[
             ends = tuple(x for x in (src, tgt))
             ends = ends + tuple(k for k, p in placed.items() if p.kind == "picture"
                                 and str(_g(ctx.els[k].obj, "group", "")) in (src, tgt))
-            r = router.route(a, b, ends, ctx.early(e.t), grid=not count_only)
+            # an end's own labels belong to it: the arrow may start under them, and need not keep its distance
+            la, lb = _own_labels(ctx, placed, src, a), _own_labels(ctx, placed, tgt, b)
+            ends = ends + tuple(la) + tuple(lb)
+            feet = (max((placed[k].box[3] for k in la), default=None), max((placed[k].box[3] for k in lb), default=None))
+            r = router.route(a, b, ends, ctx.early(e.t), grid=not count_only, feet=feet)
             if r is None:
                 failures += 1
                 if not count_only:
@@ -1407,7 +1741,7 @@ def layout(board: Any, items: dict[str, Any], W: int, H: int, band_top: float | 
            last_reading_end: float | None = None, chips: bool = False, *,
            readings: Sequence[tuple[float, float]] = (), allow_changes: bool = True, lettering: str = "",
            measure: Callable[[str, int], tuple[int, int]] | None = None,
-           min_part: float = 15.0) -> Layout | ChangeRequest:
+           min_part: float = 15.0, pattern_fallback: bool = True) -> Layout | ChangeRequest:
     """Lay out one finished board.
 
     board: a resolved board (`id`, `start`, `end`, `elements`, `patterns`). items: element id -> picture (anything
@@ -1418,6 +1752,8 @@ def layout(board: Any, items: dict[str, Any], W: int, H: int, band_top: float | 
     allow_changes: when the board cannot fit at the floor scale, return a ChangeRequest (split, else drop); when
     False, drop by priority inside the layout until it fits and list the drops in `Layout.dropped`.
     lettering: the [studio] lettering_font setting. measure: (text, px) -> (width, height), to override the font.
+    pattern_fallback: when the board's teaching patterns would make it smaller than the free layout, use the free
+    layout (False: always the patterns, to check a template itself).
     """
     bid = str(_g(board, "id", ""))
     safe = (SAFE_X[0] * W, (TOP_CHIPS if chips else TOP) * H, SAFE_X[1] * W, BOTTOM * H)
@@ -1455,13 +1791,28 @@ def layout(board: Any, items: dict[str, Any], W: int, H: int, band_top: float | 
     # crossings, shorter connectors, the more even fill. If at that scale some connector finds no straight or
     # curved route, the scale may give up to CONNECTOR_SCALE_GIVE to find an arrangement where every connector
     # does; if none does, the best arrangement at the largest scale is kept (elbows, the grid, or a drop).
+    # A teaching pattern decides positions only if it does not make the board smaller than the free layout would;
+    # otherwise the free layout (speech order) is used.
+    mode = "pattern"
+    if blocks and pattern_fallback and _g(board, "patterns", []):
+        s_pat, s_free = _largest_scale(ctx, blocks, "pattern"), _largest_scale(ctx, blocks, "free")
+        if s_free is not None and (s_pat is None or s_pat < s_free - 1e-9):
+            mode = "free"
     best, first_s, seen = None, None, []
     for s in _scales():
-        if first_s is not None and s < first_s - CONNECTOR_SCALE_GIVE - 1e-9:
+        # growth past 1.0 is only for room to spare: all of it may be given back for the connectors' sake
+        if first_s is not None and s < min(first_s, 1.0) - CONNECTOR_SCALE_GIVE - 1e-9:
             break
-        cands = _try_scale(ctx, blocks, s, variants=True) if blocks else [_Candidate(s, "empty", {}, _Geo(ctx, s), 0.0)]
+        cands = _try_scale(ctx, blocks, s, True, mode) if blocks else [_Candidate(s, "empty", {}, _Geo(ctx, s), 0.0)]
         if not cands:
             continue
+        if blocks and ctx.zone_top is not None:
+            # what comes only after the reading may be drawn larger, in rows of its own, to fill the band's area
+            for ls in (x for x in _scales() if s + 1e-9 < x <= min(SCALE_MAX, s * LATE_RATIO) + 1e-9):
+                lc = _try_scale(ctx, blocks, s, True, mode, late=ls)
+                if lc:
+                    cands = lc
+                    break
         first_s = s if first_s is None else first_s
         # rank by a quick look at the connectors (how far apart their ends are, and whether other blocks sit
         # between them), then route only the most promising few in full
@@ -1474,15 +1825,27 @@ def layout(board: Any, items: dict[str, Any], W: int, H: int, band_top: float | 
         if here is not None and here[0] == 0 and here[1] == 0:
             best = here[-1]
             break
+    fallback: list = []
     if best is None and seen:
         # nothing within the give routes every connector straight or curved: losing a connector is worse than
         # a smaller board, so fewest unroutable first, then the larger scale, then the rest
-        best = min(seen, key=lambda x: (x[0], x[5], x[1], x[2], x[3], x[4]))[-1]
+        ranked = sorted(seen, key=lambda x: (x[0], x[5], x[1], x[2], x[3], x[4]))
+        best, fallback = ranked[0][-1], [x[-1] for x in ranked[1:FULL_ROUTE_TRIES]]
     assert best is not None   # fits at the floor was checked above
     placed, gutters, bplaces = _place(ctx, best, blocks)
-    marks, _ = _marks(ctx, live, placed, gutters, dropped)
+    lost: list[tuple[str, str]] = []
+    marks, _ = _marks(ctx, live, placed, gutters, lost)
+    for c in fallback:            # a connector even the grid could not route: try the next arrangements in rank
+        if not lost:
+            break
+        p2, g2, b2 = _place(ctx, c, blocks)
+        lost2: list[tuple[str, str]] = []
+        m2, _ = _marks(ctx, live, p2, g2, lost2)
+        if len(lost2) < len(lost):
+            best, placed, gutters, bplaces, marks, lost = c, p2, g2, b2, m2, lost2
+    dropped += lost
     _puffs(ctx, placed)
-    stroke = max(round(STROKE * H * best.scale), math.ceil(STROKE_MIN * H))
+    stroke = max(round(STROKE * H * min(best.scale, TEXT_MAX)), math.ceil(STROKE_MIN * H))
     return Layout(bid, W, H, best.scale, best.template, _ri(safe),
                   None if zone_top is None else int(math.floor(zone_top)), stroke, placed, marks, bplaces, dropped)
 
