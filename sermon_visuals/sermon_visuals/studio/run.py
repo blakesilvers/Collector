@@ -229,7 +229,17 @@ def run_studio(
     confirm=input,
     plan_estimate: float | None = None,
     redraw: list[int] | None = None,
+    board_mode: bool = False,
+    max_spend: float | None = None,
+    replan_window: int | None = None,
 ) -> dict:
+    if board_mode or cfg.studio.mode == "board":
+        from .board_run import run_board  # imported here, so a fault in board code cannot break a level run
+        return run_board(cfg, stem, level=level, start=start, minutes=minutes, assume_yes=assume_yes,
+                         plan_only=plan_only, replan=replan, replan_window=replan_window, draft=draft, preview=preview,
+                         provider=provider, words=words, confirm=confirm, max_spend=max_spend, redraw=redraw)
+    if max_spend is not None or replan_window is not None:
+        raise ValueError("--max-spend and --replan-window are for board mode only (add --board). Nothing was spent.")
     st = cfg.studio
     level = level or st.level
     layers = layers_for(level, st.layers)

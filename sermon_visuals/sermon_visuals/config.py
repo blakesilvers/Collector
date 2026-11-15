@@ -125,6 +125,9 @@ class Studio:
     claude_cache_write_usd_per_mtok: float = 5.00
     claude_cache_read_usd_per_mtok: float = 0.20
     layers: dict = field(default_factory=dict)
+    # "levels" (levels 1 to 5, as before) or "board" (the filling board; `studio --board` does the same for one run).
+    mode: str = "levels"
+    board: dict = field(default_factory=dict)  # the [studio.board] table; read by studio.board_run
 
 
 @dataclass
@@ -227,4 +230,8 @@ def load_config(path: str | os.PathLike = "config.toml") -> Config:
         raise FileNotFoundError(f"studio.style_refs not found: {', '.join(missing)}")
     if not 1 <= int(studio.level) <= 5:
         raise ValueError(f"studio.level must be 1 to 5, got {studio.level}")
+    if studio.mode not in ("levels", "board"):
+        raise ValueError(f'studio.mode must be "levels" or "board", got {studio.mode!r}')
+    if not isinstance(studio.board, dict):
+        raise ValueError("[studio.board] must be a table of settings (see config.example.toml)")
     return Config(paths, ministry, style, extract, transcribe, images, compose, video, verses, illustrate, studio)

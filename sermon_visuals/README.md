@@ -249,6 +249,46 @@ painterly, or your own sentence), `direction` (plain-English director's notes th
 follow, e.g. "more maps and journeys, fewer interiors; show contrasts side by side"), and
 `[studio.layers]` to force any single layer on or off whatever the level.
 
+### Board mode (the filling board)
+
+```
+python -m sermon_visuals studio about_christmas --start 3 --minutes 2 --board --max-spend 3
+```
+
+Instead of one picture at a time, a white board fills up while he speaks: ink drawings of what he is
+talking about, labels of his own words, and drawn links (arrows, brackets, braces, timelines, strikes,
+tally marks), each landing on the word where he says it; the board clears for the next section. The
+scripture band is shown exactly as in the level videos. Ink style only (`style = "ink"`).
+`--board` switches it on for one run; `mode = "board"` under `[studio]` makes it the default
+(`mode = "levels"`, the default, keeps the level dial). `--level` is ignored in board mode. Settings
+are under `[studio.board]`: `sheet_size` (new pictures asked for this many to a picture and cut
+apart; 1 = one picture per request), `max_pictures` and `max_elements` per board, `chapter_cards`.
+
+Money. Before anything is sent the run prints one estimate (the plan, a readings call if no level
+storyboard or `readings.json` covers the stretch, the pictures), each with an expected and a
+most-it-could-cost figure, and asks one question. Before the plan exists the pictures are not known,
+so an allowance is set aside for them and the question says the run will not spend more than the
+stated total; pictures past it are left out (their labels stay). The run refuses before any call if
+the worst case passes what is left of the budget, or `--max-spend`. Every request sent is counted
+in the clip's `spend.json`, failed ones too. Plan parts already made, readings and pictures are
+always reused, so a re-run after a crash or an approval pays for nothing again. `--draft` pays for
+the plan only (free placeholder pictures); `--plan-only` stops after the plan;
+`--replan-window N` plans part N of a long stretch again (about six minutes per part).
+
+Files in the clip folder: `board_windows.json` (Claude's replies), `readings.json` (edit to correct
+a reading), `storyboard_board.json` (the plan as drawn, with every dropped item and its reason),
+`board_layout.json`, `board_schedule.json`, `board_review.html`, and
+`<stem>_board.mp4`. Pictures live in a library shared by all programs
+(`output/board_library/<style key>/`), so the same scroll is drawn once and reused.
+
+Review. A video is named `<stem>_board_unreviewed.mp4` until every new picture and every board in it
+is approved. `board_review.html` shows each finished board with every drawn link beside the words he
+said that it rests on; the library's `review.html` shows the pictures. Approve with
+`python -m sermon_visuals library approve <keys>` (keys as the pages print them; board keys start
+with `b-`), strike a wrong picture with `library strike <key>` (it is drawn again next run, priced
+and asked first), and rebuild the picture page with `library review`. Then run the same command
+again: nothing is paid for, and the video is named `<stem>_board.mp4`.
+
 ## Review before publishing
 
 The review page flags, per program:

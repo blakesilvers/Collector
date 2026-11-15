@@ -102,11 +102,23 @@ def cmd_studio(args) -> int:
         return 2
     try:
         run_studio(cfg, args.stem, level=args.level, start=args.start * 60, minutes=args.minutes, assume_yes=args.yes,
-                   plan_only=args.plan_only, replan=args.replan, draft=args.draft, preview=args.preview, redraw=args.redraw)
+                   plan_only=args.plan_only, replan=args.replan, draft=args.draft, preview=args.preview, redraw=args.redraw,
+                   board_mode=args.board, max_spend=args.max_spend, replan_window=args.replan_window)
     except (FileNotFoundError, RuntimeError, ValueError) as exc:
         print(f"Studio stopped: {exc}", file=sys.stderr)
         return 1
     return 0
+
+
+def cmd_library(args) -> int:
+    from .studio.board_run import library_command
+
+    cfg = load_config(args.config)
+    try:
+        return library_command(cfg, args.action, args.keys)
+    except RuntimeError as exc:  # the library is busy or damaged
+        print(f"Library: {exc}", file=sys.stderr)
+        return 1
 
 
 def cmd_update(args) -> int:
@@ -147,6 +159,16 @@ def _beat_list(text: str) -> list[int]:
     return beats
 
 
+def _dollars(text: str) -> float:
+    try:
+        value = float(text.strip().lstrip("$"))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"expected an amount in dollars, like 3 or 2.50 (got {text!r})") from None
+    if not value > 0:
+        raise argparse.ArgumentTypeError(f"the amount must be more than 0 (got {text!r})")
+    return value
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="sermon-visuals", description="Artwork, quote cards and video for archived sermon audio.")
     p.add_argument("-c", "--config", default="config.toml")
@@ -176,7 +198,17 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--redraw", type=_beat_list, metavar="BEATS",
                     help="draw these beats' pictures again, e.g. --redraw 5,17 (priced and asked first; old pictures are kept)")
     sp.add_argument("--yes", action="store_true", help="skip the spend confirmation")
+    sp.add_argument("--board", action="store_true",
+                    help="filling-board mode for this run (ink style only); same as mode = \"board\" under [studio]")
+    sp.add_argument("--max-spend", type=_dollars, metavar="USD",
+                    help="board mode: refuse to start if this run could cost more than this many dollars")
+    sp.add_argument("--replan-window", type=int, metavar="N",
+                    help="board mode: plan part N of the stretch again (priced and asked first); other parts are kept")
     sp.set_defaults(fn=cmd_studio)
+    lb = sub.add_parser("library", help="board pictures and boards: approve, strike, or rebuild the review page")
+    lb.add_argument("action", choices=["approve", "strike", "review"])
+    lb.add_argument("keys", nargs="*", help="picture keys or board keys (b-...) as the review pages print them")
+    lb.set_defaults(fn=cmd_library)
     up = sub.add_parser("update", help="download the latest code from GitHub and replace it in place (keeps config, keys, programs, output)")
     up.add_argument("--no-install", action="store_true", help="skip pip install after updating")
     up.set_defaults(fn=cmd_update)

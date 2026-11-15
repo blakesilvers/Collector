@@ -96,7 +96,11 @@ title_seconds = 4           # the YouTube title frame shown before the first ske
 #   level 4  picture every 9 s, word-highlighted captions, about 30% of the time AI-animated
 #   level 5  picture every 7 s, about 70% of the time AI-animated
 level = 3
-budget_usd = 200            # hard cap per full program; a clip gets its pro-rated share. Nothing is spent without a y/N prompt.
+# "levels" (the dial above) or "board": the filling board, where a white board fills with ink drawings, labels of his
+# own words and drawn links, each landing on the word he says it, and clears for the next section. Ink style only.
+# `studio <stem> --board` does the same for one run. Board settings are under [studio.board] below.
+mode = "levels"
+budget_usd = 200           # hard cap per full program; a clip gets its pro-rated share. Nothing is spent without a y/N prompt.
 style = "graphic"           # graphic | ink | woodcut | painterly, or write your own style sentence here
 # Ink style only: the hand-lettering font for key phrases and chapter titles (a font file name such as "segoeprb.ttf",
 # or a full path). Empty = Segoe Print Bold. Check a font's licence allows use in published video before switching.
@@ -127,3 +131,10 @@ claude_cache_read_usd_per_mtok = 0.20
 # captions = false
 # motion_share = 0.5
 # beat_seconds = 10
+
+[studio.board]
+# Board mode only (mode = "board", or `studio <stem> --board`). All optional; these are the defaults.
+sheet_size = 6              # new pictures are asked for this many to a picture and cut apart; 1 = one picture per request
+max_pictures = 8            # most pictures on one board
+max_elements = 18           # most elements (pictures, labels, links) on one board
+chapter_cards = false       # show the planner's chapter titles between boards (they are not his words)
