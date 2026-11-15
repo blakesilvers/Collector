@@ -745,8 +745,9 @@ def test_make_board_plan_streams_the_flat_schema_with_cached_blocks(cfg):
     got, usd = B.make_board_plan(cfg, MOCK_WINDOW, ctx, READINGS, [], client=client)
     assert got == bp and usd == pytest.approx((20_000 * 4.0 + 10_000 * 20.0) / 1e6)
     kw = client.calls[0]
-    assert kw["output_format"] is B.BoardPlan and kw["max_tokens"] == B.MAX_TOKENS
-    assert kw["system"][0]["text"] == B.SYSTEM_BOARD and kw["system"][0]["cache_control"]["type"] == "ephemeral"
+    assert "output_format" not in kw and "format" not in kw["output_config"] and kw["max_tokens"] == B.MAX_TOKENS
+    assert kw["system"][0]["text"] == B.SYSTEM_BOARD_JSON and kw["system"][0]["cache_control"]["type"] == "ephemeral"
+    assert kw["system"][0]["text"].startswith(B.SYSTEM_BOARD)
     blocks = kw["messages"][0]["content"]
     assert blocks[0]["cache_control"]["type"] == "ephemeral" and "cache_control" not in blocks[1]
 
@@ -827,3 +828,106 @@ def test_readings_call_and_its_ceiling(cfg):
     assert client.calls[0]["output_format"] is B.ReadingsReply
     assert B.readings_ceiling(cfg, SENTS, "") < B.board_plan_ceiling(cfg, MOCK_WINDOW, B.WindowContext(sentences=SENTS), READINGS, [])
     assert 0 < B.readings_estimate(cfg.studio, 1800) <= 0.2
+
+
+# ---------- reply format: schemas against a budget, and the plain-JSON check ----------
+
+def _schema_shape(schema) -> dict:
+    """Size, optional properties, union branches and enums of a JSON schema, counted the way the API's documented
+    structured-output limits count them (an optional property is one not listed in `required`)."""
+    out = {"bytes": len(json.dumps(schema, separators=(",", ":"))), "optional": 0, "unions": 0, "enums": 0}
+
+    def walk(n):
+        if isinstance(n, dict):
+            if isinstance(n.get("properties"), dict):
+                req = set(n.get("required", []))
+                out["optional"] += sum(1 for k in n["properties"] if k not in req)
+            if "anyOf" in n or "oneOf" in n or isinstance(n.get("type"), list):
+                out["unions"] += 1
+            out["enums"] += "enum" in n
+            for v in n.values():
+                walk(v)
+        elif isinstance(n, list):
+            for v in n:
+                walk(v)
+
+    walk(schema)
+    return out
+
+
+# The board plan's schema travels in the system prompt (cached), not as a strict output format: as a strict format
+# the API refused it ("The compiled grammar is too large"), both as BoardPlan (7,815 bytes, 18 optional properties)
+# and with every property required. Its budget keeps the prompt from quietly growing.
+BOARD_SCHEMA_BUDGET = {"bytes": 8000, "optional": 18, "unions": 0, "enums": 6}
+# The readings call is still a strict structured output; its grammar must stay small.
+READINGS_SCHEMA_BUDGET = {"bytes": 1200, "optional": 0, "unions": 0, "enums": 0}
+
+
+def test_schemas_stay_inside_their_budgets():
+    import anthropic
+    from pydantic import TypeAdapter
+    board = _schema_shape(B.BoardPlan.model_json_schema())
+    assert all(board[k] <= BOARD_SCHEMA_BUDGET[k] for k in board), board
+    assert json.dumps(B.BoardPlan.model_json_schema(), separators=(",", ":")) in B.SYSTEM_BOARD_JSON
+    sent = _schema_shape(anthropic.transform_schema(TypeAdapter(B.ReadingsReply).json_schema()))  # as the SDK sends it
+    assert all(sent[k] <= READINGS_SCHEMA_BUDGET[k] for k in sent), sent
+
+
+def test_parse_board_plan_accepts_the_plan_and_only_harmless_wrapping():
+    bp = B.BoardPlan.model_validate(mock())
+    assert B.parse_board_plan(json.dumps(mock())) == bp  # defaults left out
+    assert B.parse_board_plan(bp.model_dump_json()) == bp  # defaults written
+    assert B.parse_board_plan("```json\n" + bp.model_dump_json() + "\n```") == bp
+    assert B.parse_board_plan("Here is the plan:\n" + bp.model_dump_json() + "\nDone.") == bp
+
+
+def test_parse_board_plan_folds_enum_case_but_checks_every_value():
+    d = mock()
+    e0 = board0(d)["elements"][0]
+    e0["kind"], e0["size"] = e0["kind"].title(), "Large"
+    board0(d)["entities"][0]["kind"] = board0(d)["entities"][0]["kind"].upper() + " "
+    got = B.parse_board_plan(json.dumps(d))
+    assert got.boards[0].elements[0].kind == mock()["boards"][0]["elements"][0]["kind"]
+    assert got.boards[0].elements[0].size == "large"
+    assert got.boards[0].entities[0].kind == mock()["boards"][0]["entities"][0]["kind"]
+    e0["kind"] = "image"
+    with pytest.raises(ValueError):
+        B.parse_board_plan(json.dumps(d))
+
+
+@pytest.mark.parametrize("spoil", ["extra key", "nested extra key", "string for int", "missing field", "not json",
+                                   "array"])
+def test_parse_board_plan_is_as_strict_as_the_grammar_was(spoil):
+    d = mock()
+    if spoil == "extra key":
+        d["colour"] = "red"
+    elif spoil == "nested extra key":
+        board0(d)["elements"][0]["subjects"] = "a scroll"
+    elif spoil == "string for int":
+        board0(d)["elements"][0]["sentence"] = str(board0(d)["elements"][0]["sentence"])
+    elif spoil == "missing field":
+        del board0(d)["elements"][0]["anchor"]
+    text = {"not json": '{"title": "x", "chapters": [], "boards": [', "array": "[1, 2]"}.get(spoil, json.dumps(d))
+    with pytest.raises(ValueError):
+        B.parse_board_plan(text)
+
+
+def test_an_unusable_plain_reply_fails_in_plain_words_and_is_counted(cfg):
+    d = mock()
+    board0(d)["elements"][0]["kind"] = "image"
+    bad = SimpleNamespace(stop_reason="end_turn", parsed_output=None, usage=USAGE,
+                          content=[SimpleNamespace(type="text", text=json.dumps(d))])
+    with pytest.raises(B.BoardPlanFailed) as info:
+        B.make_board_plan(cfg, MOCK_WINDOW, B.WindowContext(sentences=SENTS), READINGS, [], client=FakeClaude(bad))
+    assert info.value.charged and info.value.usd is not None and not info.value.cut_off
+    assert "cut off or incomplete" in str(info.value) and "Traceback" not in str(info.value)
+
+
+def test_the_ceiling_counts_the_schema_in_the_system_prompt(cfg, monkeypatch):
+    ctx = B.WindowContext(sentences=SENTS)
+    with_schema = B.board_plan_ceiling(cfg, MOCK_WINDOW, ctx, READINGS, [])
+    monkeypatch.setattr(B, "SYSTEM_BOARD_JSON", B.SYSTEM_BOARD)
+    without = B.board_plan_ceiling(cfg, MOCK_WINDOW, ctx, READINGS, [])
+    rate = max(cfg.studio.claude_input_usd_per_mtok, cfg.studio.claude_cache_write_usd_per_mtok)
+    extra = len(B._reply_format().encode("utf-8"))
+    assert with_schema - without == pytest.approx(extra * rate / 1e6)

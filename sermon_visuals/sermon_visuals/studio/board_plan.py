@@ -1,6 +1,8 @@
 """Filling-board plan: what is drawn on each board, on which of his words, and why.
 
-Two shapes. Claude writes the flat `BoardPlan` (pydantic, sent as the structured-output format): boards made of the
+Two shapes. Claude writes the flat `BoardPlan` (pydantic; its JSON schema is in the system prompt and the reply is
+plain JSON checked by `parse_board_plan`, not a strict structured output, because the API would not compile a
+grammar this large): boards made of the
 things he names (entities), what he teaches (claims), how they connect (relations, each citing his words), optional
 teaching patterns, and the elements to draw. Claude never writes word positions: it names the sentence and copies
 the words, and `resolve_and_check` finds them in the word timings. The stored shape (`ResolvedPlan`, dataclasses,
@@ -451,6 +453,77 @@ Density like the approved example: 3 to 8 pictures and at most 18 elements per b
 2 to 3 seconds in dense explanation, fewer in narrative or reading."""
 
 
+# ---------- the reply format ----------
+# The plan used to be asked for as a strict structured output (`output_format=BoardPlan`). The API compiles that
+# schema into a grammar, and the first live call was refused before any charge: "The compiled grammar is too large,
+# which would cause performance issues." A probe with every field required and no unions was refused the same way,
+# so its 18 optional fields were not the only cause (the API's limits on grammar size are internal and not
+# published). The plan is therefore asked for as plain JSON with the schema in the (cached) system prompt, and
+# `parse_board_plan` checks the reply at least as strictly as the grammar did. A reply that is not valid fails with
+# the plain "cut off or incomplete" message; it is never retried automatically.
+
+def _reply_format() -> str:
+    schema = json.dumps(BoardPlan.model_json_schema(), separators=(",", ":"))
+    return ("\n\nReply with the plan as one JSON object and nothing else: no code fence and no words before or after "
+            "it. It must match this JSON schema exactly, with no other keys; a field that has a default may be left "
+            "out when it holds that default.\n" + schema)
+
+
+SYSTEM_BOARD_JSON = SYSTEM_BOARD + _reply_format()  # what is sent as the system prompt
+
+_NESTED = {"BoardPlan": {"chapters": Chapter, "boards": BoardSpec},
+           "BoardSpec": {"entities": EntitySpec, "claims": ClaimSpec, "relations": RelationSpec, "patterns": Pattern,
+                         "elements": ElementSpec}}
+_ENUM_FIELDS = {"entities": ("kind",), "claims": ("kind",), "relations": ("type",), "patterns": ("type",),
+                "elements": ("kind", "size")}
+
+
+def _json_object(text: str):
+    """The JSON value in a reply, allowing only for wrapping: a code fence, or words before the first { and after
+    the last }. Raises ValueError when there is none."""
+    t = text.strip()
+    if t.startswith("```"):
+        t = t.split("\n", 1)[1] if "\n" in t else ""
+        t = t.rsplit("```", 1)[0].strip()
+    if not t.startswith("{"):
+        a, b = t.find("{"), t.rfind("}")
+        if not 0 <= a < b:
+            raise ValueError("the reply holds no JSON object")
+        t = t[a:b + 1]
+    return json.loads(t)
+
+
+def _unknown_keys(d, model: type[BaseModel], where: str) -> list[str]:
+    if not isinstance(d, dict):
+        return []
+    out = [f"{where}.{k}" for k in d if k not in model.model_fields]
+    for name, sub in _NESTED.get(model.__name__, {}).items():
+        for i, x in enumerate(d.get(name) if isinstance(d.get(name), list) else []):
+            out += _unknown_keys(x, sub, f"{where}.{name}[{i}]")
+    return out
+
+
+def parse_board_plan(text: str) -> BoardPlan:
+    """Claude's plain-JSON reply as a BoardPlan, checked at least as strictly as the strict structured output it
+    replaces: one JSON object; no key outside the schema; every field of the right JSON type (strict validation,
+    no "3" for 3); every enum value one of the schema's, compared without regard to case (the API does not promise
+    the case of enum values either). Raises ValueError (pydantic's ValidationError is one) when the reply cannot be
+    used."""
+    d = _json_object(text)
+    if not isinstance(d, dict):
+        raise ValueError("the reply is not a JSON object")
+    extra = _unknown_keys(d, BoardPlan, "plan")
+    if extra:
+        raise ValueError("keys outside the schema: " + ", ".join(extra[:5]))
+    for b in d.get("boards") if isinstance(d.get("boards"), list) else []:
+        for key, names in _ENUM_FIELDS.items():
+            for x in (b.get(key) if isinstance(b, dict) and isinstance(b.get(key), list) else []):
+                for n in names:
+                    if isinstance(x, dict) and isinstance(x.get(n), str):
+                        x[n] = x[n].strip().lower()
+    return BoardPlan.model_validate_json(json.dumps(d), strict=True)
+
+
 def _board_rules(cfg: Config) -> list[str]:
     rules = [
         f"Program: {cfg.ministry.program_name}. Speaker: {cfg.ministry.speaker or 'unknown'}.",
@@ -546,7 +619,7 @@ def board_plan_ceiling(cfg: Config, window: Window, context: WindowContext, read
     at the dearest input rate, plus a reply running to MAX_TOKENS. Pass reference_known=False before the reference
     transcript is read, to allow for it."""
     shared, mine = board_request(cfg, window, context, readings, library_names)
-    return _ceiling(cfg, SYSTEM_BOARD + shared + mine, reference_known, MAX_TOKENS)
+    return _ceiling(cfg, SYSTEM_BOARD_JSON + shared + mine, reference_known, MAX_TOKENS)
 
 
 def plan_ceiling(cfg: Config, windows: list[Window], context: WindowContext, readings: list[Reading],
@@ -575,15 +648,17 @@ def _client(client):
 
 
 def _structured_call(cfg: Config, client, system: str, content: list[dict], shape: type[BaseModel], max_tokens: int,
-                     what: str) -> tuple[BaseModel, float | None]:
-    """One streamed structured-output call, with every failure raised as BoardPlanFailed in plain words (the
-    `make_storyboard` pattern)."""
+                     what: str, parse=None) -> tuple[BaseModel, float | None]:
+    """One streamed call, with every failure raised as BoardPlanFailed in plain words (the `make_storyboard`
+    pattern). Without `parse` it is a strict structured output of `shape`; with `parse` (text -> shape, raising
+    ValueError when the text cannot be used) the reply is plain text and `parse` checks it."""
     import anthropic
     from pydantic import ValidationError
 
     unreadable = BoardPlanFailed(f"Claude's {what} reply came back cut off or incomplete, so it could not be used. "
                                  "You were probably charged for it. " + SHORTER, True)
     started = False
+    strict = {} if parse else {"output_format": shape}
     try:
         client = _client(client)
         with client.messages.stream(
@@ -592,7 +667,7 @@ def _structured_call(cfg: Config, client, system: str, content: list[dict], shap
             system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
             output_config={"effort": "high"},
             messages=[{"role": "user", "content": content}],
-            output_format=shape,
+            **strict,
         ) as stream:
             started = True  # accepted: tokens are being generated and billed from here on
             message = stream.get_final_message()
@@ -608,6 +683,12 @@ def _structured_call(cfg: Config, client, system: str, content: list[dict], shap
     if message.stop_reason == "max_tokens":
         raise BoardPlanFailed(f"The {what} was cut off because it ran too long. You were charged for it. " + SHORTER,
                               True, usd, cut_off=True)
+    if parse is not None:
+        try:
+            return parse("".join(b.text for b in message.content if b.type == "text")), usd
+        except ValueError:
+            unreadable.usd = usd
+            raise unreadable from None
     parsed = getattr(message, "parsed_output", None)
     if parsed is None:
         text = "".join(b.text for b in message.content if b.type == "text")
@@ -628,7 +709,8 @@ def make_board_plan(cfg: Config, window: Window, context: WindowContext, reading
     shared, mine = board_request(cfg, window, context, readings, library_names)
     content = [{"type": "text", "text": shared, "cache_control": {"type": "ephemeral"}}, {"type": "text", "text": mine}]
     log.info("Planning boards for sentences %d-%d with %s", window.first, window.last, cfg.extract.model)
-    return _structured_call(cfg, client, SYSTEM_BOARD, content, BoardPlan, MAX_TOKENS, "board plan")
+    return _structured_call(cfg, client, SYSTEM_BOARD_JSON, content, BoardPlan, MAX_TOKENS, "board plan",
+                            parse=parse_board_plan)
 
 
 def split_window(window: Window, sentences: list[Sentence], readings: list[Reading]) -> tuple[Window, Window] | None:

@@ -255,7 +255,9 @@ def test_full_board_run_then_approval_through_the_command_line(tmp_path, monkeyp
     # one question, one Claude client with no hidden retries, one call
     assert len(asked) == 1
     assert FakeClaude.made == [{"max_retries": 0}] and len(FakeClaude.calls) == 1
-    assert FakeClaude.calls[0]["output_format"] is B.BoardPlan
+    # plain JSON against the schema in the system prompt: no strict output format (its grammar was refused live)
+    assert "output_format" not in FakeClaude.calls[0] and "format" not in FakeClaude.calls[0]["output_config"]
+    assert FakeClaude.calls[0]["system"][0]["text"] == B.SYSTEM_BOARD_JSON
     # every request counted; the run stayed inside what the question said
     last = json.loads((work / "last_run_board.json").read_text(encoding="utf-8"))
     led = ledger(root)
