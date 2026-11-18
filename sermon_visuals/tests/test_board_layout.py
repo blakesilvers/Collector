@@ -687,16 +687,31 @@ def test_point3_a_pattern_never_makes_the_board_smaller_than_the_free_layout(pty
     if pat.scale < free.scale:          # the pattern would shrink it: the free layout, in reading order
         assert {p.region for p in lay.elements.values()} == {"free"}
         assert bl.reading_order(lay) == []
-    else:
-        assert lay.to_dict() == pat.to_dict()
+    elif lay.to_dict() != pat.to_dict():
+        # the free layout used the page better (more picture, less hole) at a scale within AREA_GIVE of the pattern's
+        assert lay.to_dict() == free.to_dict()
+        assert free.scale >= pat.scale - bl.AREA_GIVE - 1e-9
+        assert bl.reading_order(lay) == []
 
 
 def test_point3_a_pattern_that_costs_nothing_is_kept():
-    els = [E(f"e{i}", "picture", i, float(i), shows=f"n{i}") for i in range(3)]
-    board = ResolvedBoard("b", 0, 30, els, [Pattern("list", ["n0", "n1", "n2"])])
+    # (was three pictures: a list of three in one row now costs the page, a band of white above and below it that
+    # two rows do not leave, so the free layout wins on page use; six pictures fill the page either way)
+    els = [E(f"e{i}", "picture", i, float(i), shows=f"n{i}") for i in range(6)]
+    board = ResolvedBoard("b", 0, 30, els, [Pattern("list", [f"n{i}" for i in range(6)])])
     lay = bl.layout(board, {}, W, H, measure=fixed_measure)
     assert {p.region for p in lay.elements.values()} == {"list#1"}
     assert lay.scale >= bl.layout(ResolvedBoard("b", 0, 30, els), {}, W, H, measure=fixed_measure).scale
+
+
+def test_a_pattern_that_leaves_a_hole_gives_way_to_the_free_layout():
+    # three pictures in one list row leave a band of white above and below them; two rows at the same scale do not
+    els = [E(f"e{i}", "picture", i, float(i), shows=f"n{i}") for i in range(3)]
+    board = ResolvedBoard("b", 0, 30, els, [Pattern("list", ["n0", "n1", "n2"])])
+    lay = bl.layout(board, {}, W, H, measure=fixed_measure)
+    pat = bl.layout(board, {}, W, H, measure=fixed_measure, pattern_fallback=False)
+    assert {p.region for p in lay.elements.values()} == {"free"} and lay.scale >= pat.scale
+    assert bl.reading_order(lay) == []
 
 
 def test_point3_the_real_plans_patterns_fall_back_to_the_free_layout():

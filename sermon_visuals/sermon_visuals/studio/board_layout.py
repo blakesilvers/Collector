@@ -13,7 +13,9 @@ What it does, in order (design section 4):
    in the same breath: same sentence, a few words from the mark's anchor, or sharing its anchor word) is set right
    beside it. A label that names nothing but is the one label showing what exactly one picture shows (the plan's
    `shows`, the same id) is tied to that picture: under it as its caption when that id is an entity ("120
-   disciples" and the crowd), beside it when it is a claim or relation the picture illustrates. Label widths are measured with the lettering font at the size they will be
+   disciples" and the crowd), beside it when it is a claim or relation the picture illustrates. A label the plan
+   sets with a picture (`said_of`: a claim said of what the picture shows, "seen everything" of the crowd of the
+   120) goes under it, after its caption. Label widths are measured with the lettering font at the size they will be
    drawn; a free label of three words or more takes two lines, a label of four words or more is lettered smaller;
    text never goes below 0.035 H. Blocks joined by an arrow or line sit at least LINK_GAP apart in a row.
 2. Time classes, per element. On a board with a reading (the band windows it is seen under, which the caller works
@@ -26,18 +28,23 @@ What it does, in order (design section 4):
 3. Templates. With no teaching pattern, the free layout: "rows" (blocks in speech order packed left to right,
    top to bottom) and "lead column" (the first block, a large or tall picture, in a full-height left column,
    the rest in rows to its right), the one with the larger scale winning. With patterns, one region per pattern
-   (plus a free region for the rest, aesthetic items included), each filled by its pattern's template; but a
-   pattern never makes the board smaller than the free layout would, which is used instead (speech order kept).
+   (plus a free region for the rest, aesthetic items included), each filled by its pattern's template, the regions
+   in the order he first speaks them (side by side left to right, stacked top to bottom); but a pattern never
+   makes the board smaller than the free layout would, nor uses the page worse at much the same scale, and then
+   the free layout is used instead (speech order kept).
 4. Scale. One uniform scale: up to 1.4 when the board has room to spare (no picture past SIZE_CAP, lettering
    past TEXT_MAX), down to 0.6 until it fits. Each arrangement is tried with pictures' labels wrapped narrow and
    kept on one line; then every lone picture grows into the room left around it (ground line kept, up to
-   GROW_MAX). The arrangement whose pictures then take the most of the board wins, within AREA_GIVE of the largest
-   scale whose connectors route simply; then the larger scale, fewer crossings, shorter connectors.
+   GROW_MAX). The arrangement whose pictures then take the most of the board, less the largest empty rectangle
+   they leave (a hole counts against it as much as picture area counts for it), wins, within AREA_GIVE of the
+   largest scale whose connectors route simply; then the larger scale, fewer crossings, shorter connectors.
 5. Connectors. Arrows and lines join the facing sides of their ends' ink boxes (an end's own labels count as part
-   of it, so an arrow may leave from under them), pulled back; straight and curved candidates are costed by ink
-   crossed, crossings with other connectors, running close along other items, ends in a narrow gap beside
-   something else, and length, a gentle curve being preferred; failing that an elbow through a gap, then the
-   grid; failing that the connector is dropped and reported. Brackets, braces and timelines sit in their block's
+   of it, so an arrow may leave from under them, but a side of the picture itself is preferred, an end under a
+   caption reading as the caption's), pulled back; straight and curved candidates are costed by ink crossed,
+   crossings with other connectors, running close along other items, ends in a narrow gap beside something else
+   or under a caption, and length, a gentle curve being preferred, and none shorter than MIN_LINK; failing that
+   an elbow through a gap, then the grid; failing that the connector is dropped and reported. An arrangement
+   whose connectors start awkwardly (in a gap, under a caption) ranks with those that need an elbow. Brackets, braces and timelines sit in their block's
    gutter; strikes cross their target.
 6. Overflow. If nothing fits at the 0.6 floor, `layout` returns a `ChangeRequest` (split the board before an
    element, or drop elements by priority) instead of a layout. Layout never edits the plan; `fit_board` runs the
@@ -82,6 +89,7 @@ GROW_MAX, GROW_STEP = LATE_RATIO, 0.02   # a lone picture grows into the room le
                                          # (its size cap kept)
 AREA_STEP = 0.02               # pictures' share of the frame is compared in steps of this (of W x H)
 AREA_GIVE = 0.12               # scale the layout may give up for an arrangement whose pictures take more room
+GAP_CELL = 1 / 54              # grid cell the largest empty rectangle on a board is measured on (of H)
 LINK_GAP = 0.07                # two blocks side by side that a connector joins are at least this far apart (of H;
                                # the mock's arrow from the 120 to the records ran about this long)
 DRAW_LEAD = 1.5                # seconds an element starts drawing before its word, at most (the band must be gone)
@@ -104,6 +112,10 @@ UNBOUNDED = 1e9               # a region height meaning "as tall as it needs" (f
 GRID = 1 / 90                  # cell of the fallback router's grid (of H)
 NEAR, NEAR_COST = 0.03, 2.0    # a connector point this close to another item's ink costs this much (of H; px)
 GAP_NEAR, END_GAP_COST = 0.035, 120.0   # a connector end this close to another item looks to start from the gap
+FOOT_COST = 120.0              # a connector end under its picture's caption (reads as the caption's): costs this much
+MIN_LINK = 0.05                # a straight or curved connector shorter than this (of H) is too short to read
+LOW_SIDE = 0.2                 # a connector leaving the side of a captioned picture for something below it leaves
+                               # this far up from the picture's bottom (of its height)
 STRAIGHT_COST, BEND_COST, SHORT = 0.08, 0.5, 0.09   # straight lines cost a little more than a gentle curve (of
                                                     # the length), deep curves more again; short ones may be straight
 
@@ -763,7 +775,14 @@ def _build_blocks(ctx: _Ctx, live: list[_El]) -> list[_Block]:
         if e.kind != "label":
             continue
         n = str(_g(e.obj, "names", ""))
-        if n in heads:
+        of = str(_g(e.obj, "said_of", ""))    # a claim said of what a picture shows: under it, after its caption
+        if not n and of in heads and ctx.els[of].kind == "picture" and e.id not in tied:
+            g = str(_g(ctx.els[of].obj, "group", ""))
+            if g and len(groups.get(g, [])) > 1:
+                group_labels.setdefault(g, []).append(e.id)
+            else:
+                under.setdefault(of, []).append(e.id)
+        elif n in heads:
             under.setdefault(n, []).append(e.id)
         elif n and n in groups and n not in ids:
             group_labels.setdefault(n, []).append(e.id)
@@ -1082,7 +1101,9 @@ def _definition(geo: _Geo, term: list[_Block], meaning: list[_Block], pics: list
 # ---------------------------------------------------------------- patterns -> regions
 
 def _pattern_regions(ctx: _Ctx, blocks: list[_Block]) -> list[tuple[str, str, list[_Block], Any]]:
-    """[(region name, template, blocks, pattern)] in the order of their first anchor; the free region last."""
+    """[(region name, template, blocks, pattern)] in the order of their first anchor, the free region included (so
+    regions side by side read left to right, and stacked top to bottom, in the order he speaks them: a pattern he
+    reaches last no longer takes the left of the board ahead of everything said before it)."""
     pats = list(_g(ctx.board, "patterns", []))[:2]
     taken: set[int] = set()
     regions = []
@@ -1107,7 +1128,7 @@ def _pattern_regions(ctx: _Ctx, blocks: list[_Block]) -> list[tuple[str, str, li
         b.region = "free"
     if rest or not regions:
         regions.append(("free", "free", rest, None))
-    regions.sort(key=lambda r: min((b.first for b in r[2]), default=1e18) if r[0] != "free" else 2e18)
+    regions.sort(key=lambda r: (min((b.first for b in r[2]), default=1e18), r[0] == "free"))
     return regions
 
 
@@ -1427,6 +1448,47 @@ def _picture_area(ctx: _Ctx, placed: dict[str, Placed]) -> int:
     return int(a / (ctx.W * ctx.H) / AREA_STEP)
 
 
+def _gap_share(ctx: _Ctx, placed: dict[str, Placed]) -> float:
+    """The largest empty rectangle left on the finished board, as a share of the frame: measured on a grid of
+    GAP_CELL over the safe area (above the band zone when everything on the board is on screen while the band is
+    up, since nothing may fill that strip), the element boxes counting as full."""
+    x0, y0, x1, y1 = ctx.safe
+    if ctx.zone_top is not None and placed and all(p.early for p in placed.values()):
+        y1 = ctx.zone_top
+    c = max(GAP_CELL * ctx.H, 2.0)
+    nx, ny = int((x1 - x0) / c), int((y1 - y0) / c)
+    if nx <= 0 or ny <= 0:
+        return 0.0
+    full = np.zeros((ny, nx), bool)
+    for p in placed.values():
+        bx0, by0, bx1, by1 = p.box
+        # a cell is full when the box covers any of it
+        i0, i1 = max(int((by0 - y0) // c), 0), min(int(math.ceil((by1 - y0) / c)), ny)
+        j0, j1 = max(int((bx0 - x0) // c), 0), min(int(math.ceil((bx1 - x0) / c)), nx)
+        if i0 < i1 and j0 < j1:
+            full[i0:i1, j0:j1] = True
+    best = 0
+    hist = np.zeros(nx + 1, int)
+    for r in range(ny):
+        hist[:nx] = np.where(full[r], 0, hist[:nx] + 1)
+        stack: list[int] = []
+        for j in range(nx + 1):
+            while stack and hist[stack[-1]] >= hist[j]:
+                h = int(hist[stack.pop()])
+                left = stack[-1] + 1 if stack else 0
+                best = max(best, h * (j - left))
+            stack.append(j)
+    return best * c * c / (ctx.W * ctx.H)
+
+
+def _room(ctx: _Ctx, placed: dict[str, Placed]) -> int:
+    """How well an arrangement uses the page, in steps of AREA_STEP: the pictures' share of the frame less the
+    largest empty rectangle left on it (a board whose pictures are a little smaller but spread over the page beats
+    one with a hole in it)."""
+    a = sum((p.box[2] - p.box[0]) * (p.box[3] - p.box[1]) for p in placed.values() if p.kind == "picture")
+    return int((a / (ctx.W * ctx.H) - _gap_share(ctx, placed)) / AREA_STEP)
+
+
 def _grow(ctx: _Ctx, placed: dict[str, Placed], growable: dict[str, tuple[set[str], "_Geo"]],
           keep_clear: Sequence[Rect] = (), keep_side: dict[str, str] | None = None) -> None:
     """Pictures grow into the room the arrangement left around them: each lone picture (no group, no bracket or
@@ -1598,6 +1660,7 @@ class _Router:
     ctx: _Ctx
     obstacles: dict[str, Rect]           # element or gutter-mark id -> ink rect
     routed: list[np.ndarray] = field(default_factory=list)
+    awkward: int = 0                     # connectors routed with an end in a narrow gap or under a caption
 
     def cost(self, path: list[tuple[float, float]], ends: tuple[str, ...], early: bool) -> tuple[int, float]:
         """(sample points on ink or out of bounds, cost). The cost adds to the length: ink crossed x 100, crossings
@@ -1647,6 +1710,23 @@ class _Router:
                 if (pa[0] - pb[0]) * nb[0] + (pa[1] - pb[1]) * nb[1] <= 0:
                     continue
                 out.append((pa, pb))
+        # an end with captions under it, and the other end below it: also leave from the low part of the picture's
+        # own side (the side the other end lies towards), so the connector need not start under the captions
+        for (r, foot, other, first) in ((a, feet[0], b, True), (b, feet[1], a, False)):
+            if foot is None:
+                continue
+            co = ((other[0] + other[2]) / 2, (other[1] + other[3]) / 2)
+            if co[1] <= r[3]:
+                continue
+            cx = (r[0] + r[2]) / 2
+            low = r[3] - LOW_SIDE * (r[3] - r[1])
+            p = (r[0] - pull, low) if co[0] < cx else (r[2] + pull, low)
+            # into the other end's top, or its side facing back towards this end
+            oy = (other[1] + other[3]) / 2
+            for q in (((other[0] + other[2]) / 2, other[1] - pull),
+                      (other[2] + pull, oy) if co[0] < cx else (other[0] - pull, oy)):
+                if q[1] > p[1]:
+                    out.append((p, q) if first else (q, p))
         return out
 
     def in_gap(self, p: tuple[float, float], ends: tuple[str, ...]) -> bool:
@@ -1664,11 +1744,15 @@ class _Router:
         H = self.ctx.H
         for pa, pb in self.ends(a, b, feet=feet):
             L = math.hypot(pb[0] - pa[0], pb[1] - pa[1])
-            if L < 1:
+            if L < max(MIN_LINK * H, 1.0):      # too short to read as an arrow (a stub under a caption)
                 continue
             nx, ny = -(pb[1] - pa[1]) / L, (pb[0] - pa[0]) / L
             mx, my = (pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2
             gap_cost = END_GAP_COST * (self.in_gap(pa, ends) + self.in_gap(pb, ends))
+            # an end that starts under a picture's caption reads as starting from the caption's words: allowed, but
+            # a side of the picture itself is preferred
+            under = (feet[0] is not None and pa[1] > a[3] + 0.5) + (feet[1] is not None and pb[1] > b[3] + 0.5)
+            gap_cost += FOOT_COST * under
             for k in (0.0, 0.2, -0.2, 0.3, -0.3, 0.4, -0.4):
                 path = [pa, pb] if k == 0 else _bezier(pa, (mx + nx * k * L, my + ny * k * L), pb, 40)
                 ink, c = self.cost(path, ends, early)
@@ -1681,6 +1765,9 @@ class _Router:
                 c += gap_cost
                 if best is None or c < best[0]:
                     best = (c, path, "straight" if k == 0 else "curve")
+                    awkward = bool(gap_cost)
+        if best is not None and awkward:
+            self.awkward += 1            # it starts or ends in a narrow gap, or under a caption
         if best is None:
             best = self.elbow(a, b, ends, early)
         if best is None and grid:
@@ -1805,11 +1892,12 @@ def _end_rect(ctx: _Ctx, placed: dict[str, Placed], ref: str) -> Rect | None:
 
 
 def _own_labels(ctx: _Ctx, placed: dict[str, Placed], ref: str, rect: Rect) -> list[str]:
-    """The labels that name `ref` (a picture, counter or group) and sit under it."""
+    """The labels that name `ref` (a picture, counter or group), or quote a claim said of it, and sit under it."""
     names = {ref} | {k for k, p in placed.items() if p.kind == "picture" and str(_g(ctx.els[k].obj, "group", "")) == ref}
     out = []
     for k, p in placed.items():
-        if p.kind == "label" and str(_g(ctx.els[k].obj, "names", "")) in names and p.box[1] >= rect[3] - 1                 and rect[0] <= (p.box[0] + p.box[2]) / 2 <= rect[2]:
+        if p.kind == "label" and (str(_g(ctx.els[k].obj, "names", "")) in names
+                                  or str(_g(ctx.els[k].obj, "said_of", "")) in names) and p.box[1] >= rect[3] - 1                 and rect[0] <= (p.box[0] + p.box[2]) / 2 <= rect[2]:
             out.append(k)
     return out
 
@@ -1817,8 +1905,8 @@ def _own_labels(ctx: _Ctx, placed: dict[str, Placed], ref: str, rect: Rect) -> l
 def _marks(ctx: _Ctx, live: list[_El], placed: dict[str, Placed], gutters: dict[str, tuple],
            dropped: list[tuple[str, str]], count_only: bool = False) -> tuple[dict[str, Mark], tuple]:
     """Gutter marks, connectors and strikes. Returns the marks and (connectors that found no route, connectors
-    that needed an elbow, crossings between connectors, total connector length in frame heights). With
-    count_only the grid router is not tried (it is the last resort)."""
+    that needed an elbow or start awkwardly (in a narrow gap, or under a caption), crossings between connectors,
+    total connector length in frame heights). With count_only the grid router is not tried (it is the last resort)."""
     marks: dict[str, Mark] = {}
     for e in live:
         if e.kind in GUTTER_KINDS and e.id in gutters:
@@ -1866,7 +1954,7 @@ def _marks(ctx: _Ctx, live: list[_El], placed: dict[str, Placed], gutters: dict[
     crossings = sum(_crossings(router.routed[i], router.routed[j])
                     for i in range(len(router.routed)) for j in range(i + 1, len(router.routed)))
     length = sum(float(np.hypot(*np.diff(r, axis=0).T).sum()) for r in router.routed if len(r) > 1)
-    bent = sum(1 for m in marks.values() if m.route in ("elbow", "grid"))
+    bent = sum(1 for m in marks.values() if m.route in ("elbow", "grid")) + router.awkward
     return marks, (failures, bent, crossings, round(length / max(ctx.H, 1), 3))
 
 
@@ -2001,12 +2089,17 @@ def layout(board: Any, items: dict[str, Any], W: int, H: int, band_top: float | 
     # crossings, shorter connectors, the more even fill. If at that scale some connector finds no straight or
     # curved route, the scale may give up to CONNECTOR_SCALE_GIVE to find an arrangement where every connector
     # does; if none does, the best arrangement at the largest scale is kept (elbows, the grid, or a drop).
-    # A teaching pattern decides positions only if it does not make the board smaller than the free layout would;
-    # otherwise the free layout (speech order) is used.
+    # A teaching pattern decides positions only if it does not make the board smaller than the free layout would,
+    # nor use the page worse at much the same scale; otherwise the free layout (speech order) is used.
     best, fallback = _search(ctx, blocks, live, "pattern")
     if blocks and pattern_fallback and _g(board, "patterns", []):
         free_best, free_fallback = _search(ctx, blocks, live, "free")
-        if free_best is not None and (best is None or best.scale < free_best.scale - 1e-9):
+        # the free layout also wins when it uses the page better (more picture, less hole: `_room`) at a scale
+        # within AREA_GIVE of the pattern's, the same give a single arrangement is allowed for room
+        if free_best is not None and (
+                best is None or best.scale < free_best.scale - 1e-9
+                or (free_best.scale >= best.scale - AREA_GIVE - 1e-9
+                    and _room(ctx, _place(ctx, free_best, blocks)[0]) > _room(ctx, _place(ctx, best, blocks)[0]))):
             best, fallback = free_best, free_fallback
     assert best is not None   # fits at the floor was checked above
     placed, gutters, bplaces = _place(ctx, best, blocks)
@@ -2051,9 +2144,9 @@ def _search(ctx: _Ctx, blocks: list[_Block], live: list[_El], mode: str) -> tupl
                     break
         first_s = s if first_s is None else first_s
         # rank by a quick look at the connectors (whether other blocks sit between their ends), then by how much
-        # of the board the pictures take once grown into the room around them, then by how far apart connected
-        # blocks are; route only the most promising few in full
-        area = {id(c): _picture_area(ctx, _place(ctx, c, blocks)[0]) for c in cands}
+        # of the board the pictures take once grown into the room around them, less the largest empty rectangle
+        # they leave (`_room`), then by how far apart connected blocks are; route only the most promising few in full
+        area = {id(c): _room(ctx, _place(ctx, c, blocks)[0]) for c in cands}
         quick = {id(c): _quick(ctx, c, blocks, live) for c in cands}
         cands = sorted(cands, key=lambda c: (quick[id(c)][0], -area[id(c)], quick[id(c)][1], c.fill))
         cands = cands[:ROUTED_CANDIDATES]
@@ -2065,7 +2158,8 @@ def _search(ctx: _Ctx, blocks: list[_Block], live: list[_El], mode: str) -> tupl
             clean_s = s
     clean = [x for x in seen if x[0] == 0 and x[1] == 0]
     if clean:
-        # the most picture first, then the larger scale, then fewer crossings, shorter connectors, the even fill
+        # the most picture (less the largest hole) first, then the larger scale, then fewer crossings, shorter
+        # connectors, the even fill
         best = min(clean, key=lambda x: (x[3], x[6], x[2], x[4], x[5]))[-1]
     fallback: list = []
     if best is None and seen:

@@ -59,7 +59,9 @@ MERGE_PX = 12               # parts of one cell that touch after this much growt
 MARGIN_PX = 12              # white margin around a cut-out
 MAJOR_SHARE = 0.003         # a drawing is at least this share of the sheet (grown area)
 NOISE_SHARE = 0.0001        # below this a speck is ignored altogether
-BLEED = 0.15                # a drawing may run this far (share of the cell) past its cell's border
+BLEED = 0.15                # a drawing may run this far (share of the cell) past its cell's border...
+BLEED_CLEAR = 0.35          # ...or this far, when it stays clear of every other drawing and each cell it runs into
+                            # still holds its own item (a tall figure whose feet cross the row line: the cut is safe)
 NEAR = 0.10                 # a small loose part is kept if it lies this close (share of the cell) to the drawing
 CHECK_PAD = 0.10            # white padding (share of the long side) round an item before the picture check
 
@@ -123,13 +125,22 @@ def _tokens(text: str) -> list[str]:
     return re.findall(r"[a-z]+|\d+", (text or "").lower())
 
 
-def is_multi_part(subject: str) -> bool:
-    """True if the subject names several things meant to stand together ("group of four listeners", "three scrolls",
+# Words in the drawing text (not the subject) that say the one item is drawn as several pieces: a number of things,
+# or a pair of hands ("Two hands, one passing a closed rolled scroll to the other"). Narrower than MULTI_WORDS ("and",
+# "set" and "row" are everyday words in a drawing text), so a drawing text never loosens the cut by accident.
+DRAWING_MULTI_WORDS = NUMBER_WORDS | {"hands", "pair", "both", "several", "group", "crowd", "pile", "loaves"}
+
+
+def is_multi_part(subject: str, drawing: str = "") -> bool:
+    """True if the item names several things meant to stand together ("group of four listeners", "three scrolls",
     "four hands with scrolls"): such an item may be several separate drawings in its cell. Judged on the short
-    subject only; a wrong guess either lets an extra drawing through (caught on the review page) or sends the item
-    to a single redraw."""
+    subject, and on the drawing text for a number or a pair of hands only (DRAWING_MULTI_WORDS: "scroll handed
+    over", drawn as two hands, is two pieces by design); a wrong guess either lets an extra drawing through (caught
+    on the review page) or sends the item to a single redraw."""
     toks = _tokens(subject)
-    return any(t in MULTI_WORDS or (t.isdigit() and int(t) >= 2) for t in toks)
+    if any(t in MULTI_WORDS or (t.isdigit() and int(t) >= 2) for t in toks):
+        return True
+    return any(t in DRAWING_MULTI_WORDS or (t.isdigit() and int(t) >= 2) for t in _tokens(drawing))
 
 
 def kind_of(subject: str) -> str:
@@ -201,7 +212,10 @@ def sheet_prompt(style_text: str, guard: str, items: Sequence[tuple[str, str, bo
     head = (f"A sheet of {n} separate drawings arranged in an invisible grid of {rows} row{'s' if rows > 1 else ''} and "
             f"{cols} column{'s' if cols > 1 else ''}, read left to right, top row first. Each drawing stands alone in its "
             "own cell of the grid, centred in it, with wide white space around it; nothing touches or crosses into a "
-            "neighbouring cell. No grid lines, frames, borders, numbers or labels.")
+            "neighbouring cell. Keep every drawing well inside its cell, no taller or wider than about three quarters "
+            "of it: a standing figure or anything tall is drawn smaller so its feet and top stay inside. Unless a "
+            "cell asks for a small group, its drawing is one connected picture whose parts touch or overlap (hands "
+            "holding what they pass), with nothing floating apart. No grid lines, frames, borders, numbers or labels.")
     cells = []
     for i, name in enumerate(names):
         if i < n:
@@ -376,15 +390,44 @@ def cut_sheet(img: Image.Image, n: int, *, rows: int | None = None, cols: int | 
     drawings = int((wide.areas[1:] >= major_px).sum())
     out = SheetCut(rows, cols, n, [], drawings)
 
+    # per cell: its parts by merged drawing, and the box of its major drawings (to tell a clear bleed from a merge)
+    cell_groups: dict[int, dict[int, list[int]]] = {}
+    cell_major: dict[int, list[int]] = {}
+    cell_box: dict[int, tuple[int, int, int, int]] = {}
+    for i in range(rows * cols):
+        groups: dict[int, list[int]] = {}
+        for k in by_cell.get(i, []):
+            groups.setdefault(int(group_of[k]), []).append(k)
+        area = {g: int(sum(p.areas[k] for k in ks)) for g, ks in groups.items()}
+        cell_groups[i] = groups
+        cell_major[i] = [g for g in groups if area[g] >= major_px]
+        if cell_major[i]:
+            kb = p.boxes[[k for g in cell_major[i] for k in groups[g]]]
+            cell_box[i] = (int(kb[:, 0].min()), int(kb[:, 1].min()), int(kb[:, 2].max()), int(kb[:, 3].max()))
+
+    def clear_bleed(i: int, box: tuple[int, int, int, int]) -> bool:
+        """The drawing of cell i runs into other cells but stays clear of their drawings (with the merge gap), and
+        every item cell it runs into still holds a drawing of its own: the cut-out is that drawing alone."""
+        gx0, gy0, gx1, gy1 = box[0] - r_merge, box[1] - r_merge, box[2] + r_merge, box[3] + r_merge
+        for j in range(rows * cols):
+            if j == i:
+                continue
+            rj, cj = divmod(j, cols)
+            jx0, jy0, jx1, jy1 = cj * cw, rj * ch, (cj + 1) * cw, (rj + 1) * ch
+            if not (box[0] < jx1 and jx0 < box[2] and box[1] < jy1 and jy0 < box[3]):
+                continue                      # it does not reach cell j
+            if j < n and not cell_major[j]:
+                return False                  # cell j's item is missing: perhaps it is part of this drawing
+            o = cell_box.get(j)
+            if o is not None and gx0 < o[2] and o[0] < gx1 and gy0 < o[3] and o[1] < gy1:
+                return False                  # it comes up against cell j's drawing
+        return True
+
     for i in range(rows * cols):
         r, c = divmod(i, cols)
         cx0, cy0, cx1, cy1 = c * cw, r * ch, (c + 1) * cw, (r + 1) * ch
-        mine = by_cell.get(i, [])
-        groups: dict[int, list[int]] = {}
-        for k in mine:
-            groups.setdefault(int(group_of[k]), []).append(k)
-        area = {g: int(sum(p.areas[k] for k in ks)) for g, ks in groups.items()}
-        major = [g for g in groups if area[g] >= major_px]
+        groups = cell_groups[i]
+        major = cell_major[i]
         if i >= n:
             if major:
                 out.notes.append(f"a drawing in the {cell_names(rows, cols)[i].lower()} cell, which was meant to stay empty")
@@ -401,8 +444,9 @@ def cut_sheet(img: Image.Image, n: int, *, rows: int | None = None, cols: int | 
         bx0, by0, bx1, by1 = kb[:, 0].min(), kb[:, 1].min(), kb[:, 2].max(), kb[:, 3].max()
         over_x = max(cx0 - bx0, bx1 - cx1, 0) / cw
         over_y = max(cy0 - by0, by1 - cy1, 0) / ch
-        if max(over_x, over_y) > BLEED:
-            out.cells.append(CellCut(i, False, f"the drawing runs {max(over_x, over_y):.0%} of a cell into the next "
+        over = max(over_x, over_y)
+        if over > BLEED and not (over <= BLEED_CLEAR and clear_bleed(i, (int(bx0), int(by0), int(bx1), int(by1)))):
+            out.cells.append(CellCut(i, False, f"the drawing runs {over:.0%} of a cell into the next "
                                                "cell (items merged or out of place)"))
             continue
         # small loose parts (a flame, a loose cord) close to the drawing stay with it
@@ -847,7 +891,8 @@ def _needs(elements: Iterable[Any], library: Library, sheet_size: int) -> _Needs
         old = library.get(key)   # struck (or unusable): drawn again, from its corrected description if it has one
         told = (old.redraw_as or old.drawn_as) if old is not None else ""
         w = wants.setdefault(key, _Want(key, subject or drawing, drawing,
-                                        explicit if isinstance(explicit, bool) else is_multi_part(subject or drawing),
+                                        explicit if isinstance(explicit, bool)
+                                        else is_multi_part(subject or drawing, drawing),
                                         kind_of(subject or drawing), told=told))
         w.elements.append(eid)
     order = list(wants.values())

@@ -857,8 +857,9 @@ def _schema_shape(schema) -> dict:
 
 # The board plan's schema travels in the system prompt (cached), not as a strict output format: as a strict format
 # the API refused it ("The compiled grammar is too large"), both as BoardPlan (7,815 bytes, 18 optional properties)
-# and with every property required. Its budget keeps the prompt from quietly growing.
-BOARD_SCHEMA_BUDGET = {"bytes": 8000, "optional": 18, "unions": 0, "enums": 6}
+# and with every property required. Its budget keeps the prompt from quietly growing. (18 -> 19 optional on purpose:
+# a claim's `about`, the entity it is said of, so a label quoting it can sit with that picture.)
+BOARD_SCHEMA_BUDGET = {"bytes": 8000, "optional": 19, "unions": 0, "enums": 6}
 # The readings call is still a strict structured output; its grammar must stay small.
 READINGS_SCHEMA_BUDGET = {"bytes": 1200, "optional": 0, "unions": 0, "enums": 0}
 

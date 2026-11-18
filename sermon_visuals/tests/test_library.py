@@ -125,13 +125,42 @@ def test_parts_that_nearly_touch_are_one_drawing():
 
 
 def test_border_bleed_beyond_the_allowance_fails():
+    # (17% into the left cell, clear of its drawing, was a failure; it is now cut: see the test after this one)
+    img = blank()
+    d = ImageDraw.Draw(img)
+    blob(d, 150, H / 2, 60, 60)
+    blob(d, 870, H / 2, 460, 80)  # centre in the right cell, runs 40% of a cell into the left one
+    cut = lib.cut_sheet(img, 2)
+    assert not cut.cells[1].ok and "next cell" in cut.cells[1].reason
+
+
+def test_a_bleed_clear_of_every_other_drawing_is_cut_but_not_one_into_a_missing_item():
+    # a tall figure whose feet cross the row line, or a wide thing past the column line: nothing else is near it
+    # and the cell it runs into still has its own item, so the cut-out is that drawing alone
     img = blank()
     d = ImageDraw.Draw(img)
     cw = W / 2
     blob(d, cw / 2, H / 2, 90, 80)
     blob(d, 900, H / 2, 330, 80)  # centre in the right cell, runs 17% of a cell into the left one
     cut = lib.cut_sheet(img, 2)
-    assert not cut.cells[1].ok and "next cell" in cut.cells[1].reason
+    assert cut.ok and cut.cells[1].box[0] < cw
+    # the same drawing where the left cell's item is missing: it may be that item merged in, so it fails
+    img = blank()
+    blob(ImageDraw.Draw(img), 900, H / 2, 330, 80)
+    cut = lib.cut_sheet(img, 2)
+    assert not cut.cells[1].ok and "next cell" in cut.cells[1].reason and "missing" in cut.cells[0].reason
+
+
+def test_a_bleed_up_against_the_next_drawing_fails():
+    # the right cell's drawing runs 17% into the left cell and reaches up beside the left cell's item, its box over
+    # that item's (they do not touch): where one ends and the other begins is not safe to guess, so it fails
+    img = blank()
+    d = ImageDraw.Draw(img)
+    blob(d, 540, 170, 40, 50)                                         # the left cell's item, by the border
+    blob(d, 900, 384, 330, 80)                                        # runs 17% of a cell into the left one...
+    d.rectangle((595, 100, 605, 360), fill=(60, 60, 60))              # ...and a stroke of it rises beside that item
+    cut = lib.cut_sheet(img, 2)
+    assert cut.cells[0].ok and not cut.cells[1].ok and "next cell" in cut.cells[1].reason
 
 
 def test_small_bleed_is_tolerated_and_specks_are_ignored():
@@ -244,6 +273,9 @@ def test_keys_follow_content_and_style():
     assert lib.item_key("rolled scroll", "tied", k) != lib.item_key("rolled scroll", "tied", lib.style_key("ink text", "guard", "model-b"))
     assert lib.is_multi_part("group of four listeners") and lib.is_multi_part("3 scrolls")
     assert not lib.is_multi_part("rolled scroll tied with cord")
+    # the drawing text counts for a number of things or a pair of hands, never for everyday words like "and"
+    assert lib.is_multi_part("scroll handed over", "Two hands, one passing a closed rolled scroll to the other")
+    assert not lib.is_multi_part("reed pen", "a reed pen lying across a blank hinged wax tablet and a set of cords")
     assert lib.kind_of("seated crowd") == "figures" and lib.kind_of("clay oil lamp") == "objects"
 
 

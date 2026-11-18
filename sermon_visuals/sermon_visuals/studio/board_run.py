@@ -328,7 +328,7 @@ def composition_key(board: bp.ResolvedBoard, layout: Any) -> str:
     els = []
     for e in sorted(board.elements, key=lambda e: e.id):
         d = {"id": e.id, "kind": e.kind, "shows": e.shows, "role": e.role, "slot": slots.get(e.id)}
-        for f in ("text", "names", "emphasis", "source", "target", "spans", "count", "counts", "strikes", "subject",
+        for f in ("text", "names", "said_of", "emphasis", "source", "target", "spans", "count", "counts", "strikes", "subject",
                   "variant"):
             if hasattr(e, f):
                 d[f] = getattr(e, f)

@@ -393,7 +393,7 @@ def solve_timeline(plan: Any, layouts: Any, readings: Iterable[Any] = (), durati
             else:
                 s.length = s.preferred = stroke_length(mark.paths, H)
                 s.min_len = MIN_LEN["stroke"]
-            refs = [_g(e, k, "") for k in ("names", "source", "target", "counts", "strikes")] + list(_g(e, "spans", []))
+            refs = [_g(e, k, "") for k in ("names", "said_of", "source", "target", "counts", "strikes")] + list(_g(e, "spans", []))
             s.points_at = tuple(r for r in refs if r and r in by_id and by_id[r].kind == "picture" and r != e.id
                                 and r in lay.elements)
             s.unit = _g(e, "names", "") if (kind == "label" and _g(e, "names", "") in lay.elements) else e.id

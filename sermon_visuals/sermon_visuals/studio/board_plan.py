@@ -64,6 +64,8 @@ class ClaimSpec(BaseModel):
     gist: str = Field(description="The claim in your own few words. Internal only; never shown.")
     kind: ClaimKind
     main: bool = Field(description="True for the section's main points (usually 2 to 5 per board).")
+    about: str = Field(default="", description="Entity id the claim is said of, when it is said of one person, group "
+                       "or thing he names (\"most of whom had seen everything\" is said of the 120 disciples), or empty.")
 
 
 class RelationSpec(BaseModel):
@@ -148,6 +150,7 @@ class ResolvedClaim:
     main: bool
     word_first: int
     word_last: int
+    about: str = ""    # entity id the claim is said of (the planner's `about`), or ""
 
 
 @dataclass(kw_only=True)
@@ -201,6 +204,8 @@ class PictureElement(BoardElement):
 class LabelElement(BoardElement):
     words: str          # as the planner wrote them (never shown)
     names: str = ""
+    said_of: str = ""   # a picture showing what this label's claim is said of; the label is set under it, after its
+                        # caption (set by validation when a connector would otherwise start at the label: `_label_ends`)
     emphasis: bool = False
     word_first: int
     word_last: int
@@ -405,7 +410,9 @@ Work in order for each board:
    consecutive words naming it.
 2. Claims: what he teaches in the section, small, one action each, each with 4 to 30 of his exact consecutive
    words stating it ("collected them and set them in order" is two claims). A claim inside a scripture reading
-   has kind "scripture". Mark the section's main points with main = true.
+   has kind "scripture". Mark the section's main points with main = true. When a claim is said of one person,
+   group or thing he names, give that entity's id as its about ("most of whom had seen everything" is about the
+   120 disciples).
 3. Relations: how entities and claims connect, each with 2 to 20 of his exact consecutive words that state or
    imply the link. The cited words must contain a linking word of the relation's type: sequence (then, after,
    before, next, later, first, finally, until, when, once); source (from, delivered, handed, passed, received,
@@ -430,6 +437,9 @@ Work in order for each board:
      he names what it shows, or within a sentence of it. Pictures with the same subject and drawing text are one
      drawing, shown again wherever they repeat (on purpose: the same scroll every time); when several of the same
      thing stand side by side and should look different (three scrolls in a row), give them variant 1, 2, 3.
+     Draw what he affirms, never what he says is absent or did not happen: for "they did not record it" draw no
+     scroll (a drawn scroll says the opposite) unless a strike crosses it out, and a strike is only for a thing he
+     denies by name; for "they left no record, but they must have known roughly", draw the people who knew.
    - label: only his exact words (1 to 6 consecutive words of that sentence), or the words of scripture he reads
      when used outside the reading itself; never a heading, title or summary of yours. Prefer 1 to 3 words: the
      fewest of his words that carry the point (a name, a number, a key word, "eyewitnesses", "120", "in order"),
@@ -440,7 +450,11 @@ Work in order for each board:
      (naming no picture, showing nothing a picture shows) should be rare: at most one for every two pictures on
      the board; extra ones are dropped, the longest first. At most one label per board has emphasis.
    - arrow / line: joins two elements already drawn (or the picture being drawn on that word) and shows one of
-     your relations, from the element showing its source to the element showing its target.
+     your relations, from the element showing its source to the element showing its target. Join pictures: never
+     start an arrow at a label standing alone and point it at a picture (it reads as the label naming that
+     picture: "seen everything" with an arrow into a basket of scrolls reads as the basket having seen
+     everything). When the source is a claim said of someone or something drawn, start the arrow at that picture
+     and give the claim's about as that entity: its label is then set under that picture.
    - bracket / brace / timeline: gathers elements (a timeline 2 to 7) and shows a claim or relation about all of
      them.
    - counter: tally marks (2 to 12 only) for his number word, counting a picture of what he counts; larger
@@ -1393,13 +1407,14 @@ def _ranges(board: ResolvedBoard) -> dict[str, tuple[int, int]]:
 
 
 def stands_for(board: ResolvedBoard) -> dict[str, set[str]]:
-    """What each element stands for: what it shows, what the labels naming it show, and the entities named inside
-    any claim among those (a picture showing "he got his works from eyewitnesses" also stands for the eyewitnesses)."""
+    """What each element stands for: what it shows, what the labels naming it (or set beside it) show, and the
+    entities named inside any claim among those (a picture showing "he got his works from eyewitnesses" also stands
+    for the eyewitnesses)."""
     claims = {c.id: c for c in board.claims}
     out: dict[str, set[str]] = {}
     for e in board.elements:
         base = {e.shows} if e.shows and e.shows != "aesthetic" else set()
-        base |= {x.shows for x in board.elements if isinstance(x, LabelElement) and x.names == e.id
+        base |= {x.shows for x in board.elements if isinstance(x, LabelElement) and e.id in (x.names, x.said_of)
                  and x.shows and x.shows != "aesthetic"}
         more = set(base)
         for cid in base & claims.keys():
@@ -1607,6 +1622,12 @@ def close(ctx: _Ctx, board: ResolvedBoard) -> None:
                     ctx.notes.append(f"Board {board.id}, {e.id} label \"{e.text}\" now stands alone: {why}.")
                     e.names = ""
                     changed = True
+            if isinstance(e, LabelElement) and e.said_of:
+                why = _referent_problem(board, e, e.said_of, ("picture",), "picture", lead=True)
+                if why:
+                    ctx.notes.append(f"Board {board.id}, {e.id} label \"{e.text}\" now stands alone: {why}.")
+                    e.said_of = ""
+                    changed = True
         stands = stands_for(board)
         bad = [(e, why) for e in board.elements if (why := _element_problem(ctx, board, e, stands))]
         for e, why in bad:
@@ -1683,9 +1704,11 @@ def _density(board: ResolvedBoard, settings: BoardSettings) -> tuple[BoardElemen
 
 def standing_alone(board: ResolvedBoard) -> list[LabelElement]:
     """The labels that stand alone on a board: they name no picture and no picture on the board shows what they
-    show (a label showing the same entity or claim as a picture is set under or beside it)."""
+    show (a label showing the same entity or claim as a picture, or quoting a claim said of what a picture shows,
+    is set under or beside it)."""
     pictured = {e.shows for e in board.elements if e.kind == "picture" and e.shows and e.shows != "aesthetic"}
-    return [e for e in board.elements if isinstance(e, LabelElement) and not e.names and e.shows not in pictured]
+    return [e for e in board.elements if isinstance(e, LabelElement) and not e.names and not e.said_of
+            and e.shows not in pictured]
 
 
 def free_label_cap(board: ResolvedBoard) -> int:
@@ -1709,6 +1732,84 @@ def _free_labels(board: ResolvedBoard) -> tuple[BoardElement, str] | None:
     n = sum(1 for e in board.elements if e.kind == "picture")
     return lose, (f"more labels standing alone than this board allows ({len(alone)}; at most {cap} with {n} "
                   "picture(s)): a board is mostly pictures")
+
+
+RELATIVE_WORDS = frozenset({"who", "whom", "whose"})   # a claim opening with one of these is said of the person or
+RELATIVE_REACH = 3                                       # group named just before it (within its first few words)
+
+
+def claim_subject(ctx: _Ctx, board: ResolvedBoard, claim: ResolvedClaim) -> ResolvedEntity | None:
+    """The entity on this board a claim is said of: the planner's `about`; failing that, for a claim opening with
+    "who", "whom" or "whose" ("most of whom had seen everything"), the person or group he names last before it in the
+    same sentence. None when neither applies (never guessed from anything looser)."""
+    ents = {n.id: n for n in board.entities}
+    if claim.about:
+        return ents.get(claim.about)
+    if not ctx.words:
+        return None
+    head = range(claim.word_first, min(claim.word_first + RELATIVE_REACH, claim.word_last + 1))
+    if not any(level_plan._norm(ctx.words[i].w) in RELATIVE_WORDS for i in head):
+        return None
+    before = [n for n in board.entities if n.kind in ("person", "group") and n.sentence == claim.sentence
+              and n.word_last < claim.word_first]
+    return max(before, key=lambda n: n.word_last) if before else None
+
+
+def _label_ends(ctx: _Ctx, board: ResolvedBoard) -> None:
+    """A label quoting a claim said of someone or something drawn on the board (`claim_subject`: "most of whom had
+    seen everything", said of the 120 disciples) goes with that picture: it is set under it, after its caption
+    (`said_of`), and a connector that started at the label starts from the picture instead. An arrow from a label
+    standing alone into a picture reads as the label naming that picture ("seen everything" with an arrow into a
+    basket of scrolls reads as the basket having seen everything); from the crowd the link runs between the two
+    things drawn. A label quoting a claim said of nothing drawn keeps its own place and its connectors. Each change
+    is noted for the run report."""
+    claims = {c.id: c for c in board.claims}
+    stands = stands_for(board)
+    conns = [c for c in board.elements if isinstance(c, ConnectorElement)]
+    tie: dict[str, tuple[PictureElement, ResolvedEntity]] = {}
+    for lab in board.elements:
+        if not (isinstance(lab, LabelElement) and not lab.names and not lab.said_of and lab.shows in claims):
+            continue
+        ent = claim_subject(ctx, board, claims[lab.shows])
+        if ent is None:
+            continue
+        pics = [p for p in board.elements if isinstance(p, PictureElement) and p.shows != "aesthetic"
+                and ent.id in stands.get(p.id, set())
+                and (p.anchor_index <= lab.anchor_index or p.anchor_time - lab.anchor_time <= LINK_LEAD)]
+        if len(pics) != 1:
+            continue                         # nothing drawn of it, or more than one picture: it keeps its place
+        pic = pics[0]
+        if any({c.source, c.target} == {lab.id, pic.id} for c in conns):
+            continue                         # a connector already joins the label to that very picture
+        tie[lab.id] = (pic, ent)
+    for lid, (pic, ent) in tie.items():
+        lab = board.element(lid)
+        lab.said_of = pic.id
+        moved = []
+        for c in conns:
+            for side in ("source", "target"):
+                if getattr(c, side) == lid:
+                    setattr(c, side, pic.id)
+                    far = board.element(c.target if side == "source" else c.source)
+                    moved.append(f'{c.id} {c.kind} now {"starts from" if side == "source" else "ends at"} that '
+                                 f'picture (from the label it read as naming {far.id} '
+                                 f'"{getattr(far, "subject", "") or getattr(far, "text", "")}")'
+                                 if far is not None else f"{c.id} {c.kind} now joins that picture")
+        ctx.notes.append(f'Board {board.id}, {lid} label "{lab.text}" is said of {ent.words}, so it is set under '
+                         f'{pic.id} "{pic.subject}"' + ("; " + "; ".join(moved) if moved else "") + ".")
+
+
+def _negation_notes(ctx: _Ctx, board: ResolvedBoard) -> None:
+    """A picture showing what he says is absent or did not happen, with no strike over it, draws the opposite of his
+    point (a tied scroll for "they did not record it"). It is not dropped (his plan may lean on it), but the run
+    report says so, so it can be planned again."""
+    neg = {c.id for c in board.claims if c.kind == "negation"}
+    struck = {e.strikes for e in board.elements if isinstance(e, StrikeElement)}
+    for e in board.elements:
+        if isinstance(e, PictureElement) and e.shows in neg and e.id not in struck:
+            ctx.notes.append(f'Board {board.id}, {e.id} picture "{e.subject}" shows what he says did not happen '
+                             f"({e.shows}, a negation) with no strike over it, so it draws the opposite of his "
+                             "point; re-plan this window to draw what he affirms instead.")
 
 
 def _settle(ctx: _Ctx, board: ResolvedBoard) -> None:
@@ -1828,7 +1929,8 @@ def _resolve_window(ctx: _Ctx, window: Window, bp: BoardPlan, chapters: list[int
                 kind = "scripture"  # a claim inside a reading is scripture, which narrows how it may be linked
             board_at(got[0]).claims.append(ResolvedClaim(id=_gid(tag, local), sentence=x.sentence, words=x.words,
                                                          gist=x.gist, kind=kind, main=x.main, word_first=got[0],
-                                                         word_last=got[1]))
+                                                         word_last=got[1],
+                                                         about=_gid(tag, x.about) if x.about.strip() else ""))
     for spec in bp.boards:
         for x in spec.relations:
             local = unique(x.id, "relation", x.words)
@@ -1895,7 +1997,9 @@ def _resolve_window(ctx: _Ctx, window: Window, bp: BoardPlan, chapters: list[int
                 if key in shown:
                     _drop_element(ctx, b, e, "the same words are already on this board")
                 shown.add(key)
+        _label_ends(ctx, b)
         _settle(ctx, b)
+        _negation_notes(ctx, b)
         if had and not b.elements:
             ctx.emptied.add(b.id)
         _one_emphasis(ctx, b)
