@@ -5,3 +5,7 @@ reports/
 data/rfps.sqlite
 config.local.toml
 .venv/
+.env
+.env.*
+sermon_visuals/.env
+sermon_visuals/output/
