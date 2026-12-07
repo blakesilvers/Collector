@@ -223,6 +223,12 @@ def load_config(path: str | os.PathLike = "config.toml") -> Config:
 
     sd = raw.get("studio", {})
     studio = Studio(**{k: sd[k] for k in Studio.__dataclass_fields__ if k in sd and k != "style_refs"})
+    if studio.lettering_font and not Path(studio.lettering_font).is_absolute():
+        for directory in (paths.root, paths.assets_dir):
+            candidate = directory / studio.lettering_font
+            if candidate.exists():
+                studio.lettering_font = str(candidate.resolve())
+                break
     studio.direction = " ".join(str(studio.direction).split())
     studio.style_refs = [paths.assets_dir / r for r in sd.get("style_refs", [])]
     missing = [str(r) for r in studio.style_refs if not r.exists()]

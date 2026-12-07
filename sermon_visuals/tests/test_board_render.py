@@ -14,6 +14,7 @@ import pytest
 from PIL import Image, ImageDraw
 
 from sermon_visuals import attribution
+from sermon_visuals.config import load_config
 from sermon_visuals.studio import board_plan as B
 from sermon_visuals.studio import board_render as R
 from sermon_visuals.studio import render
@@ -339,6 +340,46 @@ def test_schedule_round_trips_through_json():
     s = check(solve([a, z]))
     back = R.Schedule.from_dict(json.loads(json.dumps(s.to_dict())))
     assert back == s
+
+
+def test_lettering_candidates_prefer_a_relative_path(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    relative = Path("assets/fonts/Kalam-Bold.ttf")
+    assert render.lettering_candidates(relative.as_posix())[0] == str(relative)
+    assert render.lettering_candidates("segoeprb.ttf") == [str(Path(d) / "segoeprb.ttf") for d in render.FONT_DIRS]
+    Path("segoeprb.ttf").touch()
+    assert render.lettering_candidates("segoeprb.ttf")[0] == "segoeprb.ttf"
+
+
+def test_lettering_loads_the_local_kalam_font(monkeypatch):
+    root = Path(__file__).resolve().parents[1]
+    relative = Path("assets/fonts/Kalam-Bold.ttf")
+    font = root / relative
+    if not font.is_file():
+        pytest.skip("The demo's Kalam font is a local asset")
+    monkeypatch.chdir(root)
+    candidates = render.lettering_candidates(relative.as_posix())
+    resolved = next(Path(candidate).resolve() for candidate in candidates if Path(candidate).is_file())
+    assert resolved == font.resolve()
+    for name in (relative.as_posix(), str(resolved)):
+        fonts = render.Type(name)
+        assert Path(fonts.hand).resolve() == resolved
+        assert fonts.get("hand", 24).getname() == ("Kalam", "Bold")
+
+
+@pytest.mark.parametrize("setting, resolved", [
+    ("assets/fonts/Kalam-Bold.ttf", True),
+    ("fonts/Kalam-Bold.ttf", True),
+    ("segoeprb.ttf", False),
+])
+def test_config_resolves_relative_lettering_font(tmp_path, setting, resolved):
+    font = tmp_path / "assets" / "fonts" / "Kalam-Bold.ttf"
+    font.parent.mkdir(parents=True)
+    font.touch()
+    config = tmp_path / "config.toml"
+    config.write_text(f'[studio]\nlettering_font = "{setting}"\n', encoding="utf-8")
+
+    assert load_config(config).studio.lettering_font == (str(font.resolve()) if resolved else setting)
 
 
 def test_lettering_is_written_left_to_right():

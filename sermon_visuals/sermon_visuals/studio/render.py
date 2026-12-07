@@ -31,7 +31,7 @@ DISPLAY_CANDIDATES = [
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
 ]
 # The hand-lettered face for the ink theme's key phrases and chapter titles. One setting changes it: [studio]
-# lettering_font in config.toml (a font file name looked up in the usual font folders, or a full path). Left empty,
+# lettering_font in config.toml (a file path or a name looked up in the usual font folders). Left empty,
 # it is Segoe Print Bold; if the chosen font is missing, Segoe Print Bold, then the display face, stands in.
 LETTERING_FONT = "segoeprb.ttf"
 FONT_DIRS = ["C:/Windows/Fonts", str(Path.home() / "AppData/Local/Microsoft/Windows/Fonts"), "/Library/Fonts",
@@ -42,7 +42,12 @@ HAND_CANDIDATES = ["C:/Windows/Fonts/segoeprb.ttf", "/Library/Fonts/Segoe Print 
 
 def lettering_candidates(name: str = "") -> list[str]:
     p = Path(name or LETTERING_FONT)
-    return [str(p)] if p.is_absolute() else [str(Path(d) / p) for d in FONT_DIRS]
+    if p.is_absolute():
+        return [str(p)]
+    local = [str(p)] if name and (p.parent != Path(".") or p.exists()) else []
+    return local + [str(Path(d) / p) for d in FONT_DIRS]
+
+
 SANS_BOLD_CANDIDATES = [
     "C:/Windows/Fonts/arialbd.ttf", "C:/Windows/Fonts/segoeuib.ttf",
     "/System/Library/Fonts/Supplemental/Arial Bold.ttf", "/Library/Fonts/Arial Bold.ttf",

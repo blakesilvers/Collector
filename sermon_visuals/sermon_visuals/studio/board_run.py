@@ -769,11 +769,7 @@ def _run(cfg: Config, stem: str, audio: Path, work: Path, start: float, length: 
     out = work / f"{name}.mp4"
     sheet = work / f"{name}_contact_sheet.jpg"
     fps = st.fps
-    keep = {}
-    for bid in keys:
-        clear = next((c for c in btl.schedule.clears if c.board == bid), None)
-        t = (clear.start if clear else min(btl.schedule.shown[bid][1], length)) - 1.0 / fps
-        keep[bid] = round(max(0.0, min(t, length - 1.0 / fps)), 4)
+    keep = {bid: _review_frame_time(bid, btl, length, fps) for bid in keys}
     out, frames = board_render.render_board(btl, audio, out, audio_start=start, W=W, H=H, fps=fps, sheet=sheet,
                                             keep=list(keep.values()))
     page = _write_board_review(work, stem, final, btl, keys, frames, keep, unreviewed_boards, item_page, draft)
@@ -843,6 +839,32 @@ def _write_json(path: Path, data) -> None:
     tmp = path.with_name(path.name + ".partial")
     tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False, default=str), encoding="utf-8")
     tmp.replace(path)
+
+
+def _review_frame_time(bid: str, btl: board_render.BoardTimeline, length: float, fps: int) -> float:
+    """Choose a review time with the board finished and the scripture band settled when possible."""
+    schedule = btl.schedule
+    shown_start, shown_end = schedule.shown[bid]
+    clear = next((c for c in schedule.clears if c.board == bid), None)
+    frame = 1.0 / fps
+    last_frame = max(0.0, length - frame)
+    t_default = (clear.start if clear else min(shown_end, length)) - frame
+    t_default = max(0.0, min(t_default, last_frame))
+
+    t = t_default
+    ov = next((ov for ov in btl.overlays if ov.start <= t_default <= ov.end), None)
+    if ov is not None and (t_default > ov.end - 0.30 or t_default < ov.start + 0.30):
+        board_ready = max((slot.end for slot in schedule.board_slots(bid)), default=shown_start)
+        plateau_start = max(board_ready, ov.start + 0.32)
+        plateau_end = min(t_default, ov.end - 0.32)
+        if plateau_start <= plateau_end:
+            t = plateau_end
+        elif ov.start - frame >= board_ready:
+            t = max(board_ready, ov.start - frame)
+        else:
+            t = (max(board_ready, ov.start) + t_default) / 2
+
+    return round(max(0.0, min(t, last_frame)), 4)
 
 
 def _write_board_review(work: Path, stem: str, p: bp.ResolvedPlan, btl, keys: dict[str, str], frames: dict,

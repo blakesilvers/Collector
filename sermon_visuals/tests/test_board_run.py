@@ -17,9 +17,11 @@ import pytest
 
 from sermon_visuals import cli
 from sermon_visuals.studio import board_plan as B
+from sermon_visuals.studio import board_render as R
 from sermon_visuals.studio import board_run as BR
 from sermon_visuals.studio import library as L
 from sermon_visuals.studio.plan import Word, sentences_from_words
+from sermon_visuals.verses import Overlay
 
 HERE = Path(__file__).resolve().parent
 FIX = HERE / "fixtures" / "board"
@@ -401,6 +403,25 @@ def test_config_mode_must_be_levels_or_board(tmp_path):
     root = make_root(tmp_path, mode="boards")
     with pytest.raises(ValueError, match="studio.mode"):
         load_config(root / "config.toml")
+
+
+@pytest.mark.parametrize("verse, ready, clears, expected", [
+    pytest.param((8.0, 10.0), 9.65, True, 9.68, id="fade-out-to-plateau-before-clear"),
+    pytest.param((8.0, 10.0), 9.65, False, 9.68, id="fade-out-to-plateau-at-clip-end"),
+    pytest.param((9.9, 10.5), 9.8, False, 9.8583, id="tail-fade-in-to-clean-board"),
+    pytest.param((9.92, 10.1), 9.91, False, 9.9392, id="no-plateau-or-clean-frame"),
+    pytest.param((8.0, 9.0), 9.65, False, 9.9583, id="no-overlapping-verse"),
+    pytest.param((8.0, 10.4), 9.65, False, 9.9583, id="already-opaque"),
+])
+def test_review_frame_time(verse, ready, clears, expected):
+    bid = "b1"
+    length = 12.0 if clears else 10.0
+    slot = R.Slot("label", bid, "label", 9.0, 9.0, start=9.0, end=ready)
+    clear = [R.Clear(bid, 10.0, 10.5, "b2", 0.0)] if clears else []
+    schedule = R.Schedule({slot.id: slot}, clear, [bid], {bid: (8.0, length)})
+    timeline = R.BoardTimeline([], schedule, length, [Overlay(png="verse.png", start=verse[0], end=verse[1])])
+
+    assert BR._review_frame_time(bid, timeline, length, fps=24) == expected
 
 
 # ---------- readings carried over, library command ----------
