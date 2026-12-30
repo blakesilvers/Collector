@@ -2689,3 +2689,9 @@ def test_drawn_build_is_deterministic_and_cached(tmp_path: Path):
     stamp = os.stat(cached[0]).st_mtime_ns
     drawon.analyse(S, tmp_path / "cache0")
     assert os.stat(cached[0]).st_mtime_ns == stamp
+
+
+def test_update_downloads_from_main():
+    from sermon_visuals import update
+    assert update.BRANCH == "main"
+    assert update.ZIP_URL == "https://github.com/blakesilvers/Collector/archive/refs/heads/main.zip"

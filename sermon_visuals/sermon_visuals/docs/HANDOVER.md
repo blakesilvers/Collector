@@ -40,8 +40,9 @@ a time. The process must be able to stop at any rung and still have produced som
 
 ## 3. Where things are
 
-- Repo `blakesilvers/Collector`, branch `claude/serene-mendel-0btcz1`, open draft pull request #2
-  into `main`. The project is the `sermon_visuals/` folder (own `pyproject.toml`). The rest of the
+- Repo `blakesilvers/Collector`. Pull request #2 merged this project into `main` on 2026-11-15;
+  `main` is now the source of truth and what `update` downloads. New work goes on a branch and
+  a new pull request. The project is the `sermon_visuals/` folder (own `pyproject.toml`). The rest of the
   repo is an unrelated bid scraper; leave it alone.
 - On the PC the working copy is an unzipped download, **not a git clone**:
   `C:\Users\Blake\Downloads\Collector-claude-serene-mendel-0btcz1\Collector-claude-serene-mendel-0btcz1\sermon_visuals`
