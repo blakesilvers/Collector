@@ -16,7 +16,7 @@ from pathlib import Path
 log = logging.getLogger(__name__)
 
 REPO = "blakesilvers/Collector"
-BRANCH = "claude/serene-mendel-0btcz1"
+BRANCH = "main"
 SUBDIR = "sermon_visuals"
 ZIP_URL = f"https://github.com/{REPO}/archive/refs/heads/{BRANCH}.zip"
 
